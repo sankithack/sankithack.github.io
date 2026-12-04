@@ -76,6 +76,20 @@
   var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
   document.documentElement.setAttribute('data-theme', savedTheme || (prefersDark ? 'dark' : 'light'));
 
+  /* ---------- text size (the head script applies it before first paint) ---------- */
+  var SIZES = [0.9, 1, 1.1, 1.22];
+  var textSize = Math.max(0, SIZES.indexOf(parseFloat(getPref('oclz-size') || '1')));
+  function updateSizeButtons() {
+    var b = document.querySelectorAll('[data-size]');
+    for (var i = 0; i < b.length; i++) b[i].disabled = (b[i].getAttribute('data-size') === '-1') ? textSize === 0 : textSize === SIZES.length - 1;
+  }
+  function setTextSize(i) {
+    textSize = Math.max(0, Math.min(SIZES.length - 1, i));
+    document.documentElement.style.setProperty('--text-scale', SIZES[textSize]);
+    setPref('oclz-size', String(SIZES[textSize]));
+    updateSizeButtons();
+  }
+
   /* ---------- helpers ---------- */
   function el(tag, attrs, html) {
     var e = document.createElement(tag);
@@ -117,8 +131,21 @@
     h += '<li><a href="' + ROOT + 'examples/README.md"><span class="nav-num" aria-hidden="true">{}</span><span>Example code (examples/)</span></a></li>';
     h += '</ul></nav>';
     h += '<div class="sidebar-tools"><button class="btn small" type="button" data-theme-toggle></button>' +
+         '<span class="size-tools" role="group" aria-label="Text size"><button class="btn small" type="button" data-size="-1" aria-label="Smaller text">A−</button>' +
+         '<button class="btn small" type="button" data-size="1" aria-label="Larger text">A+</button></span>' +
+         '<button class="btn small" type="button" data-shortcuts>Shortcuts</button>' +
          '<button class="btn small" type="button" id="reset-progress">Reset progress</button></div>';
     side.innerHTML = h;
+    // keep the current module visible in a tall menu
+    var curLink = side.querySelector('[aria-current="page"]');
+    if (curLink && side.scrollHeight > side.clientHeight) {
+      var top = curLink.getBoundingClientRect().top - side.getBoundingClientRect().top + side.scrollTop;
+      if (top + curLink.offsetHeight > side.clientHeight - 40) side.scrollTop = top - side.clientHeight / 2;
+    }
+    Array.prototype.forEach.call(side.querySelectorAll('[data-size]'), function (b) {
+      b.addEventListener('click', function () { setTextSize(textSize + parseInt(b.getAttribute('data-size'), 10)); });
+    });
+    updateSizeButtons();
 
     document.getElementById('reset-progress').addEventListener('click', function () {
       if (window.confirm('Clear all progress and quiz scores?')) {
@@ -433,6 +460,7 @@
           if (p != null) { answered++; if (parseInt(p, 10) === parseInt(q.getAttribute('data-answer'), 10)) right++; }
         });
         score.textContent = answered ? ('Score: ' + right + ' / ' + qs.length + (answered < qs.length ? ' (' + (qs.length - answered) + ' left)' : '')) : (qs.length + ' questions. Pick an answer to see the explanation.');
+        if (answered === qs.length) showQuizNext(quiz, right, qs.length);
         if (answered === qs.length) {
           var prev = progress.quiz[id];
           if (!prev || right > prev.best) { progress.quiz[id] = { best: right, total: qs.length }; save(progress); }
@@ -912,6 +940,130 @@
     drawTable();
   }
 
+  /* ---------- after the quiz: one clear next step ---------- */
+  function showQuizNext(quiz, right, total) {
+    var idx = MODULES.map(function (m) { return m.id; }).indexOf(PAGE);
+    if (idx < 0 || quiz.querySelector('.quiz-next')) return;
+    var next = MODULES[idx + 1];
+    var box = el('div', { 'class': 'quiz-next' });
+    var msg = right === total ? 'All ' + total + ' right.' : right + ' of ' + total + ' right. The explanations above show what to revisit, or try again later from the Review page.';
+    box.appendChild(el('p', null, msg));
+    var go = el('button', { 'class': 'btn primary', type: 'button' },
+      (progress.done[PAGE] ? '' : 'Mark complete and ') + (next ? (progress.done[PAGE] ? 'Go to module ' : 'go to module ') + (idx + 2) : (progress.done[PAGE] ? 'Open the cheat sheet' : 'open the cheat sheet')));
+    go.addEventListener('click', function () {
+      progress.done[PAGE] = true;
+      save(progress);
+      window.location.href = next ? next.file : ROOT + 'cheatsheet.html';
+    });
+    box.appendChild(go);
+    quiz.appendChild(box);
+  }
+
+  /* ---------- reading position, progress bar, back to top ---------- */
+  function initReading(heads) {
+    var isModule = /^m\d\d$/.test(PAGE);
+    var bar = null;
+    if (isModule) {
+      bar = el('div', { 'class': 'read-progress', 'aria-hidden': 'true' });
+      bar.appendChild(el('span'));
+      body.appendChild(bar);
+    }
+    var topBtn = el('button', { 'class': 'btn to-top', type: 'button', 'aria-label': 'Back to the top of the page', hidden: '' }, '↑ Top');
+    topBtn.addEventListener('click', function () {
+      window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      var h1 = document.querySelector('.content h1');
+      if (h1) { h1.setAttribute('tabindex', '-1'); h1.focus({ preventScroll: true }); }
+    });
+    body.appendChild(topBtn);
+    progress.pos = progress.pos || {};
+    var saveTimer = null, ticking = false;
+    function current() {
+      var cur = null;
+      for (var i = 0; i < heads.length; i++) { if (heads[i].getBoundingClientRect().top < 140) cur = heads[i]; else break; }
+      return cur;
+    }
+    function onScroll() {
+      ticking = false;
+      var max = document.documentElement.scrollHeight - window.innerHeight;
+      if (bar) bar.firstChild.style.transform = 'scaleX(' + (max > 0 ? Math.min(1, window.scrollY / max) : 0) + ')';
+      topBtn.hidden = window.scrollY < window.innerHeight * 1.5;
+      if (isModule) {
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(function () {
+          var h = current();
+          if (h && heads.indexOf(h) > 0) progress.pos[PAGE] = { id: h.id, t: Date.now() };
+          else delete progress.pos[PAGE];
+          save(progress);
+        }, 400);
+      }
+    }
+    window.addEventListener('scroll', function () { if (!ticking) { ticking = true; window.requestAnimationFrame(onScroll); } }, { passive: true });
+    onScroll();
+    // offer to jump back to where the reader stopped
+    var saved = isModule && progress.pos[PAGE];
+    var target = saved && document.getElementById(saved.id);
+    if (target && !window.location.hash && window.scrollY < 50) {
+      var t = target.cloneNode(true), a = t.querySelector('.anchor'); if (a) a.parentNode.removeChild(a);
+      var note = el('div', { 'class': 'resume-note', role: 'status' });
+      note.appendChild(el('span', null, 'You stopped at <b>' + t.textContent.trim().replace(/</g, '&lt;') + '</b>.'));
+      var jump = el('button', { 'class': 'btn small primary', type: 'button' }, 'Jump there');
+      var close = el('button', { 'class': 'btn small', type: 'button', 'aria-label': 'Dismiss' }, 'Start from the top');
+      note.appendChild(jump); note.appendChild(close);
+      var kicker = document.querySelector('.content > .kicker');
+      var content = document.querySelector('.content');
+      content.insertBefore(note, kicker || content.firstChild);
+      jump.addEventListener('click', function () {
+        note.parentNode.removeChild(note);
+        target.scrollIntoView();
+        target.setAttribute('tabindex', '-1'); target.focus({ preventScroll: true });
+      });
+      close.addEventListener('click', function () { note.parentNode.removeChild(note); delete progress.pos[PAGE]; save(progress); });
+    }
+  }
+
+  /* ---------- keyboard shortcuts ---------- */
+  var helpDlg = null;
+  function showShortcuts() {
+    if (!helpDlg) {
+      helpDlg = el('div', { 'class': 'search-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'kbd-title', hidden: '' });
+      helpDlg.innerHTML = '<div class="search-panel kbd-panel"><h2 id="kbd-title">Keyboard shortcuts</h2><table>' +
+        '<tr><td><kbd>/</kbd> or <kbd>Ctrl</kbd> <kbd>K</kbd></td><td>Search the course</td></tr>' +
+        '<tr><td><kbd>[</kbd> and <kbd>]</kbd></td><td>Previous and next module</td></tr>' +
+        '<tr><td><kbd>←</kbd> <kbd>→</kbd> <kbd>Space</kbd> <kbd>Home</kbd></td><td>Step, play and reset an animation, after clicking inside it</td></tr>' +
+        '<tr><td><kbd>Tab</kbd> then <kbd>Enter</kbd></td><td>Explain a code line marked with ●</td></tr>' +
+        '<tr><td><kbd>?</kbd></td><td>Show this list</td></tr></table>' +
+        '<p><button class="btn" type="button" data-close>Close</button></p></div>';
+      body.appendChild(helpDlg);
+      var closeBtn = helpDlg.querySelector('[data-close]');
+      function close() { helpDlg.hidden = true; if (helpDlg._from && helpDlg._from.focus) helpDlg._from.focus(); }
+      closeBtn.addEventListener('click', close);
+      helpDlg.addEventListener('keydown', function (e) { if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); if (e.key === 'Escape') close(); } });
+      helpDlg.addEventListener('mousedown', function (e) { if (e.target === helpDlg) close(); });
+    }
+    helpDlg._from = document.activeElement;
+    helpDlg.hidden = false;
+    helpDlg.querySelector('[data-close]').focus();
+  }
+  function initShortcuts() {
+    document.addEventListener('click', function (e) {
+      if (e.target.closest && e.target.closest('[data-shortcuts]')) showShortcuts();
+    });
+    document.addEventListener('keydown', function (e) {
+      var t = e.target;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      if (t && t.closest && t.closest('.anim, .search-modal')) return;
+      if (e.key === '?') { e.preventDefault(); showShortcuts(); return; }
+      var idx = MODULES.map(function (m) { return m.id; }).indexOf(PAGE);
+      if (e.key === ']' || e.key === '[') {
+        var dest = null;
+        if (e.key === ']') dest = idx < 0 ? 'modules/' + MODULES[0].file : idx < MODULES.length - 1 ? MODULES[idx + 1].file : null;
+        else dest = idx > 0 ? MODULES[idx - 1].file : idx === 0 ? ROOT + 'index.html' : null;
+        if (dest) { e.preventDefault(); window.location.href = (idx < 0 && e.key === ']') ? ROOT + dest : dest; }
+      }
+    });
+  }
+
   window.OCLZ = { MODULES: MODULES, el: el, root: ROOT, page: PAGE };
 
   function init() {
@@ -933,6 +1085,8 @@
     addAnchors(heads);
     buildToc(heads);
     initSearch();
+    initReading(heads);
+    initShortcuts();
     if (window.location.hash) {           // re-apply the jump now the page has its final layout
       var t = document.getElementById(window.location.hash.slice(1));
       if (t) t.scrollIntoView();
