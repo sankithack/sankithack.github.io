@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review tests — Vulkan from Zero</title>
+<meta name="description" content="Password-protected.">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/components.css">
+<script src="js/theme-init.js"></script>
+<link rel="preload" as="script" href="js/core.js">
+<link rel="preload" as="script" href="js/curriculum.js">
+<link rel="preload" as="script" href="js/sections.js">
+<link rel="preload" as="script" href="js/glossary-data.js">
+<link rel="preload" as="script" href="js/syntax.js">
+<link rel="preload" as="script" href="js/tooltips.js">
+<link rel="preload" as="script" href="js/quiz-bank.js">
+<link rel="preload" as="script" href="js/review-data.js">
+<link rel="preload" as="script" href="js/review.js">
+<link rel="preload" as="script" href="js/site.js">
+<style id="sitegate-style">
+#sitegate{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:24px 16px;overflow:auto;
+  background:#F4F6F8;color:#15202B;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--sg-line:#AEBBC7;--sg-accent:#2347D6;--sg-on:#fff;--sg-soft:#4A5866;--sg-bad:#C02B3A;--sg-field:#fff}
+@media (prefers-color-scheme:dark){#sitegate{background:#0E141B;color:#E4EAF0;--sg-line:#3A4A5B;--sg-accent:#8EA6FF;--sg-on:#0E141B;--sg-soft:#A9B6C2;--sg-bad:#FF7A85;--sg-field:#151D26}}
+html[data-theme="light"] #sitegate{background:#F4F6F8;color:#15202B;--sg-line:#AEBBC7;--sg-accent:#2347D6;--sg-on:#fff;--sg-soft:#4A5866;--sg-bad:#C02B3A;--sg-field:#fff}
+html[data-theme="dark"] #sitegate{background:#0E141B;color:#E4EAF0;--sg-line:#3A4A5B;--sg-accent:#8EA6FF;--sg-on:#0E141B;--sg-soft:#A9B6C2;--sg-bad:#FF7A85;--sg-field:#151D26}
+#sitegate.checking .sg-card,#sitegate.loading .sg-card{visibility:hidden}
+#sitegate .sg-wait{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;color:var(--sg-soft);font-size:.95rem;opacity:0;pointer-events:none}
+#sitegate.checking .sg-wait,#sitegate.loading .sg-wait{animation:sg-wait .2s ease-out .6s forwards}
+@keyframes sg-wait{to{opacity:1}}
+#sitegate.done{opacity:0;transition:opacity .18s ease-out}
+@media (prefers-reduced-motion:reduce){#sitegate.done{transition:none}}
+#sitegate .sg-card{width:min(380px,100%);display:grid;gap:10px}
+#sitegate h1{font-size:1.6rem;line-height:1.15;margin:0}
+#sitegate p{margin:0;color:var(--sg-soft)}
+#sitegate label{font-weight:700;font-size:.92rem;margin-top:8px}
+#sitegate .sg-row{display:flex;gap:8px}
+#sitegate input{flex:1;min-width:0;height:44px;padding:0 12px;font:inherit;color:inherit;background:var(--sg-field);border:1.5px solid var(--sg-line);border-radius:6px}
+#sitegate button{height:44px;padding:0 16px;font:inherit;font-weight:700;border-radius:6px;cursor:pointer;border:1.5px solid var(--sg-line);background:transparent;color:inherit}
+#sitegate .sg-submit{background:var(--sg-accent);border-color:var(--sg-accent);color:var(--sg-on);margin-top:4px}
+#sitegate .sg-submit:disabled{opacity:.6;cursor:progress}
+#sitegate :focus-visible{outline:3px solid var(--sg-accent);outline-offset:2px}
+#sitegate .sg-error{color:var(--sg-bad);font-weight:700}
+#sitegate .sg-note{font-size:.85rem}
+</style>
+</head>
+<body data-page="review" data-root="">
+<main id="sitegate" class="checking">
+  <form class="sg-card" id="sitegate-form" autocomplete="on">
+    <h1>Vulkan from Zero</h1>
+    <p>This site is password-protected.</p>
+    <label for="sitegate-pw">Password</label>
+    <div class="sg-row">
+      <input id="sitegate-pw" name="password" type="password" autocomplete="current-password" required spellcheck="false">
+      <button type="button" id="sitegate-show" aria-pressed="false" aria-controls="sitegate-pw">Show</button>
+    </div>
+    <p class="sg-error" id="sitegate-error" role="alert" hidden>That password is not correct. Check it and try again.</p>
+    <button type="submit" class="sg-submit" id="sitegate-submit">Unlock</button>
+    <p class="sg-note">The site stays unlocked until you close this tab.</p>
+  </form>
+  <p class="sg-wait" role="status">Opening…</p>
+  <noscript><p>Unlocking needs JavaScript. Turn it on and reload this page.</p></noscript>
+</main>
+<script type="text/plain" id="sitegate-body">MqVoS26DKjn9bFlqU7rBuIQPI1WVeEBulvwSmOsSJ3ffkHIBL3ayGETBxmIkiQ92GW/ZoqLKS5YXi0rDbORbS9XW5v2522WKsxUvOorpEkJhU9TDcvEqFDC/E9NF5RPiX2Wta0FR5AEORl/IzbaSE8UO/Xgnk0tAxuq6JjsD4m+rJX0qwwCc5j/xtdTQZmPpa4REqshvIu6L0cvTcXGUzfa1YHZi8yJOV5xxP1Qhh1h2m5FYE65683iyn9ap3Oxe0/B5hylWMUJYEQRFHect3+sqrCvmIJJTkl+pwZFUWcylQFuJviweBV7S4OXyCfG5YTyPJGMyNDn0/ap6WG4Sjs9ixpAMs9tf+TEeWqjtYLVQAlR2Pm29mVD1qEnD4LduFpbNEv7tIIf91abMh0N2bRIw+HeAQaUxgp7NQ6mVqyThvSWBKzR+bCIp/RZ+tC9eRJ7tHDj2BUwFx5A2mBh9QhSunM5TQgHFdHwkaqo0lVBdTGNA1ybEDaJFAP6bEufVzBs2jS9Ni5rruR2HLI1ceF2jjuDfG9WhoP/hxDroeMb7Y0BYPNpgY7ucphTjXX4N5ubarrf1DpBI2GtR7eENhr9kuftY9VgIVVm0DU6/gJjIMNUCvRrZpIVjfy0mncNfE4ajaIvdRIgDUtsodTXxfnZPGvRZEE3HzDLGs49fZFeBVSdljrTnovbrX3pYDH94TTKnPfr7Z1Trc8fIbloUs4x36ZRbnZzKXZ7UDc0IgdeykQomVaxTv5F1E2RvUswn36dH06SSdAKw1A6tiTStSSlDE0r4cuTlnHNHg3uTrlqNFQ3FgC23rNKDU/TDycfdt1o7+y7ndF/i1Lbh2fMcRrAzTYx2kOsPvOQwvvoYlV3qP0+IoYLuk460DVvL5F+VXAF9FX5ti3wHy3ovzERLYiWbMCMrX5xc/o5X7drZMIsBS2zBXlH6pnQpiFDMslmi1Up8XN4NhYmQEYvV356O9oAv9ixMXAgeGwcF6YB303y7Q7v/DHBIBVUDP8G3lU7lnVbxEiYJvZYbbSW4RU9IyiFHjhryeNcaHJ4HoxIGaAhKXw7iy0IyeNv81wfK3gVsX78X9AiCU5XoPDk38hIrwWUMyBGBYKHKRInHP90S0zDcfHXdvhBmhOQrTjRO7DkWobWALuM7oqrWs8WIIHSm4KYhP75LKJto4E3c95WqKXEAnPeQOE3zysqfrPdNPK1l6bos6JG8mpu9RPJxzS+I64M/9svyrshUljh6Pre7D8EHM5MbAX5bYmE+v6drcVL7JLcFElB+p+S5rVNZnxS0zben1BTpsNraytZ5lrzoNO7nR+ju26irPYMcKH4POMbR5brriKGxWcYujKH03InkbW31MieXbjAXJ8r+aaHor7yzchJK4QsYRd0M8egHf2kyY/FhxolDGoUAlLeaQeMaiWs70eVu5azbtcFNmZnFUCZpodNrV6t0nVLTH1tOnsCvDdaBtjpiyT318K7KL39PQHdf1QHWL0z9crql+dcxw2SWHDVr78ZSppnEngH13xUsV94vJxhWuRixPT/pk8Tq4O4DlvH/+zY=</script>
+<script src="sitegate/lock.js"></script>
+<script src="sitegate/gate.js"></script>
+</body>
+</html>

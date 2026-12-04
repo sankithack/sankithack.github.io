@@ -1,1 +1,1 @@
-window.SITEGATE_LOCK = {"salt":"OYH5FC/x1kUZt4Z6WDmLoA==","iterations":310000,"check":"PALuGaV43kjNEiX0auE3oAp30r44vjLxj0Xm06Drm+LQKbFANC4SjiczTUR7wlfbjmrUqA0=","checkText":"sitegate:Vulkan from Zero"};
+window.SITEGATE_LOCK = {"salt":"qwOCXDOMW4UQIxJboi5kZw==","iterations":310000,"check":"yPZh77/KnDTs5KZn/gchDQYJWlYyh7kqVEgB1wONXepuXFjiLExdiw19DJqX7u4RGTURVIY=","checkText":"sitegate:Vulkan from Zero"};

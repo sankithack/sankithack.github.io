@@ -338,13 +338,20 @@ th { font-weight: 700; color: var(--text-2); border-bottom: 2px solid var(--bord
 .search-results {
   position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30;
   background: var(--bg-elev); border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-2); max-height: 22rem; overflow: auto; padding: .3rem;
+  box-shadow: var(--shadow-2); max-height: min(34rem, 72vh); overflow: auto; padding: .3rem;
 }
 .search-results a { display: block; padding: .45rem .55rem; border-radius: 3px; color: var(--text); text-decoration: none; }
 .search-results a:hover, .search-results a[aria-selected="true"] { background: var(--bg-hover); }
 .search-results .kind { font-size: var(--fs-tiny); color: var(--text-3); margin-right: .45em; }
 .search-results .sub { display: block; font-size: .8rem; color: var(--text-2); }
 .search-results .empty { padding: .6rem; color: var(--text-3); }
+.search-results .group { padding: .55rem .55rem .25rem; margin-top: .25rem; border-top: 1px solid var(--border); font-size: var(--fs-tiny); color: var(--text-3); }
+.search-results .group:first-child { border-top: 0; margin-top: 0; }
+.search-results mark { background: var(--warn-soft); color: inherit; border-radius: 2px; padding: 0 1px; }
+/* The word a full-text search result pointed to, on the page it opened. */
+mark.find-hit { background: var(--warn-soft); color: inherit; border-radius: 2px; box-shadow: 0 0 0 2px var(--warn); animation: find-hit 2.4s ease-out 1.2s forwards; }
+@keyframes find-hit { to { box-shadow: 0 0 0 2px transparent; } }
+@media (prefers-reduced-motion: reduce) { mark.find-hit { animation: none; } }
 
 .side-links { display: flex; flex-wrap: wrap; gap: .1rem .9rem; margin: 0 .55rem 1.4rem; }
 .side-links a { color: var(--text-2); text-decoration: none; padding: .15rem 0; }
