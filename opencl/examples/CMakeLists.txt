@@ -22,7 +22,8 @@ set(EXAMPLES
     image:05_image
     events:06_events
     errors:07_errors
-    perf:08_perf)
+    perf:08_perf
+    modern:09_modern)
 
 foreach(entry ${EXAMPLES})
     string(REPLACE ":" ";" parts ${entry})
@@ -31,7 +32,12 @@ foreach(entry ${EXAMPLES})
 
     add_executable(${name} ${dir}/${name}.c)
     target_include_directories(${name} PRIVATE common)
-    target_compile_definitions(${name} PRIVATE CL_TARGET_OPENCL_VERSION=120)
+    # Every example targets the OpenCL 1.2 API except 'modern', which shows 3.0/3.1.
+    if(name STREQUAL "modern")
+        target_compile_definitions(${name} PRIVATE CL_TARGET_OPENCL_VERSION=300)
+    else()
+        target_compile_definitions(${name} PRIVATE CL_TARGET_OPENCL_VERSION=120)
+    endif()
     target_link_libraries(${name} PRIVATE OpenCL::OpenCL)
     if(APPLE)
         target_compile_definitions(${name} PRIVATE CL_SILENCE_DEPRECATION)

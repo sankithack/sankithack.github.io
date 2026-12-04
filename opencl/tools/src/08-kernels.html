@@ -157,8 +157,8 @@ if (get_global_id(0) == 0)
 <p>For vectors, use the <code>v4</code> length modifier: <code>printf("%v4f\n", my_float4);</code>.</p>
 
 <div class="callout version">
-<p class="callout-title">OpenCL 2.x / 3.0 kernel languages</p>
-<p>OpenCL C 2.0 added a generic address space, C11-style atomics and pipes. Since 2021 the <b>C++ for OpenCL</b> language (built on C++17) is supported by the Clang compiler and compiled to SPIR-V, giving templates and classes in kernels. Everything in this module is valid OpenCL C 1.2, 2.0 and 3.0.</p>
+<p class="callout-title">OpenCL 2.x / 3.x kernel languages</p>
+<p>OpenCL C 2.0 added a generic address space, C11-style atomics and pipes. Since 2021 the <b>C++ for OpenCL</b> language (built on C++17) is supported by the Clang compiler and compiled to SPIR-V, giving templates and classes in kernels. Everything in this module is valid OpenCL C 1.2, 2.0, 3.0 and 3.1. OpenCL C 3.1 (<code>-cl-std=CL3.1</code>) adds sub-group shuffles and rotates, 8-bit integer <code>dot()</code>, bit-field functions, and <code>%zu</code> in <code>printf</code>; see <a href="13-modern.html">Module 13</a>.</p>
 </div>
 
 <div class="quiz" data-quiz="m08">

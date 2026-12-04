@@ -110,8 +110,9 @@ __kernel void scale(__global float *x, const unsigned int n)
 <p>Forgetting the bounds check after rounding up. The extra work-items then write past the end of the buffer, which corrupts memory silently or crashes. Every kernel in our examples has an <code>if (i &lt; n)</code> guard for this reason.</p>
 </div>
 <div class="callout version">
-<p class="callout-title">OpenCL 2.0 / 3.0: non-uniform work-groups</p>
-<p>OpenCL 2.0 allows a global size that is <em>not</em> a multiple of the local size: the last group is simply smaller (<code>get_enqueued_local_size</code> vs <code>get_local_size</code>). You must build with <code>-cl-std=CL2.0</code> or later, and in 3.0 it is optional (<code>CL_DEVICE_NON_UNIFORM_WORK_GROUP_SUPPORT</code>). Rounding up works everywhere.</p>
+<p class="callout-title">OpenCL 2.0 / 3.x: non-uniform work-groups and suggested sizes</p>
+<p>OpenCL 2.0 allows a global size that is <em>not</em> a multiple of the local size: the last group is simply smaller (<code>get_enqueued_local_size</code> vs <code>get_local_size</code>). You must build with <code>-cl-std=CL2.0</code> or later, and in 3.0 and 3.1 it is optional (<code>CL_DEVICE_NON_UNIFORM_WORK_GROUP_SUPPORT</code>). Rounding up works everywhere.</p>
+<p>OpenCL 3.1 adds <code>clGetKernelSuggestedLocalWorkSize</code>, which asks the driver for a good local size for a given kernel and global size, and renames the limit <code>CL_DEVICE_MAX_WORK_ITEM_SIZES</code> to the clearer <code>CL_DEVICE_MAX_WORK_GROUP_SIZES</code> (same value).</p>
 </div>
 
 <h2 id="rules">The rules of execution</h2>

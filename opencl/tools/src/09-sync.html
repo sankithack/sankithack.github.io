@@ -76,8 +76,8 @@ __kernel void histogram(__global const uchar *pixels, const unsigned int n,
 </pre>
 <p>OpenCL 1.2 has 32-bit integer atomics on global and local memory: <code>atomic_add</code>, <code>atomic_sub</code>, <code>atomic_inc</code>, <code>atomic_dec</code>, <code>atomic_xchg</code>, <code>atomic_cmpxchg</code>, <code>atomic_min</code>, <code>atomic_max</code>, <code>atomic_and</code>, <code>atomic_or</code>, <code>atomic_xor</code>. They are correct but serialize conflicting updates. A good trick: build a per-group histogram in <code>__local</code> memory first, then add it to the global one, which means far fewer global atomics.</p>
 <div class="callout version">
-<p class="callout-title">OpenCL 2.0 / 3.0</p>
-<p>OpenCL C 2.0 added C11-style atomics (<code>atomic_int</code>, <code>atomic_fetch_add_explicit</code> with memory orders and scopes) and <code>work_group_barrier</code>. 64-bit atomics need the <code>cl_khr_int64_base_atomics</code> extension.</p>
+<p class="callout-title">OpenCL 2.0 / 3.0 / 3.1</p>
+<p>OpenCL C 2.0 added C11-style atomics (<code>atomic_int</code>, <code>atomic_fetch_add_explicit</code> with memory orders and scopes) and <code>work_group_barrier</code>; in 3.0 the stronger orders and scopes are optional features (<code>__opencl_c_atomic_order_seq_cst</code>, …). 64-bit atomics need the <code>cl_khr_int64_base_atomics</code> extension. OpenCL 3.1 requires <b>sub-groups</b>, whose <code>sub_group_reduce_add</code> often replaces local-memory atomics and barriers entirely (<a href="13-modern.html#subgroups">Module 13</a>).</p>
 </div>
 
 <h2 id="host">Ordering on the host: queues and events</h2>

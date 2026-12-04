@@ -16,7 +16,8 @@
     { id: 'm10', file: '10-projects.html', title: 'Hands-on projects', desc: 'Vector add, matrix multiply (naive and tiled), reduction, image processing.' },
     { id: 'm11', file: '11-debugging.html', title: 'Errors and debugging', desc: 'Error codes, build logs and the mistakes everyone makes.' },
     { id: 'm12', file: '12-performance.html', title: 'Performance basics', desc: 'Coalescing, work-group sizes, divergence, and profiling with events.' },
-    { id: 'm13', file: '13-next.html', title: 'Where to go next', desc: 'OpenCL 3.0, SYCL, CUDA, the official specs and good resources.' }
+    { id: 'm13', file: '13-modern.html', title: 'Modern OpenCL: 3.0 and 3.1', desc: 'Optional features and how to query them, what 3.1 made mandatory, sub-groups, and portable code.' },
+    { id: 'm14', file: '14-next.html', title: 'Where to go next', desc: 'SYCL, CUDA, HIP, Vulkan compute, libraries, the official specs and project ideas.' }
   ];
   var EXTRAS = [
     { id: 'cheatsheet', file: 'cheatsheet.html', title: 'API cheat sheet' },

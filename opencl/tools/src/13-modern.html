@@ -1,0 +1,179 @@
+<!--meta
+title: 13. Modern OpenCL: 3.0 and 3.1
+page: m13
+out: modules/13-modern.html
+anims: subgroup
+wide: true
+desc: What OpenCL 3.0 and 3.1 change: optional features and how to query them, the extensions 3.1 made mandatory, sub-groups, OpenCL C 3.1, and writing code that uses new features without breaking on old devices.
+-->
+<p class="kicker">Module 13</p>
+<h1>Modern OpenCL: 3.0 and 3.1</h1>
+<p class="lede">Everything so far was OpenCL 1.2, which runs everywhere. This module covers the two current versions: <b>OpenCL 3.0</b>, which made every newer feature optional, and <b>OpenCL 3.1</b> (May 2026), which made a carefully chosen set of them mandatory again. You will learn to ask a device what it supports and to use new features without breaking on older devices.</p>
+
+<section class="goals">
+<h2>You will learn</h2>
+<ul>
+<li>Why OpenCL 3.0 is “1.2 plus optional features”, and how to query those features from the host and test them in a kernel.</li>
+<li>What OpenCL 3.1 made mandatory: sub-groups, SPIR-V, integer dot products, suggested work-group sizes, device UUIDs and more.</li>
+<li>How to use <b>sub-groups</b> to share data between work-items without local memory.</li>
+<li>A portable pattern for code that uses 3.x features when present and falls back to 1.2 when not.</li>
+</ul>
+</section>
+
+<h2 id="history">How we got here</h2>
+<figure class="diagram">
+<svg viewBox="0 0 640 150" role="img" aria-label="Timeline: OpenCL 1.2 in 2011 is the universal base; 2.0 to 2.2 added features many vendors never shipped; 3.0 in 2020 made 1.2 the core and everything else optional; 3.1 in 2026 made a chosen set mandatory again.">
+  <path d="M20 60 H620" style="stroke:var(--border);stroke-width:3"/>
+  <g font-size="12" text-anchor="middle">
+    <circle cx="70" cy="60" r="9" style="fill:var(--accent)"/><text x="70" y="36" style="font-weight:700;fill:var(--text)">1.2</text><text x="70" y="88" style="fill:var(--muted)">2011</text>
+    <text x="70" y="106" style="fill:var(--text);font-size:11px">the universal</text><text x="70" y="120" style="fill:var(--text);font-size:11px">baseline</text>
+    <circle cx="210" cy="60" r="9" style="fill:var(--muted)"/><text x="210" y="36" style="font-weight:700;fill:var(--text)">2.0 – 2.2</text><text x="210" y="88" style="fill:var(--muted)">2013 – 2017</text>
+    <text x="210" y="106" style="fill:var(--text);font-size:11px">SVM, SPIR-V, sub-groups…</text><text x="210" y="120" style="fill:var(--text);font-size:11px">all required: rarely shipped</text>
+    <circle cx="390" cy="60" r="9" style="fill:var(--violet)"/><text x="390" y="36" style="font-weight:700;fill:var(--violet)">3.0</text><text x="390" y="88" style="fill:var(--muted)">2020</text>
+    <text x="390" y="106" style="fill:var(--text);font-size:11px">core = 1.2, the rest</text><text x="390" y="120" style="fill:var(--text);font-size:11px">optional + queryable</text>
+    <circle cx="555" cy="60" r="9" style="fill:var(--a-dev)"/><text x="555" y="36" style="font-weight:700;fill:var(--a-dev)">3.1</text><text x="555" y="88" style="fill:var(--muted)">May 2026</text>
+    <text x="555" y="106" style="fill:var(--text);font-size:11px">sub-groups, SPIR-V and 9</text><text x="555" y="120" style="fill:var(--text);font-size:11px">extensions become required</text>
+  </g>
+</svg>
+<figcaption>OpenCL 2.x required so much that several major vendors stayed on 1.2. Version 3.0 fixed that; 3.1 raises the floor again with features every modern device already has.</figcaption>
+</figure>
+
+<h2 id="v30">OpenCL 3.0: 1.2 plus optional features</h2>
+<p>An OpenCL 3.0 device must support everything in 1.2. Every feature added in 2.0, 2.1 and 2.2 is <b>optional</b>: a 3.0 device may or may not have shared virtual memory, device-side enqueue, pipes, the generic address space, C11-style atomics or sub-groups. So <b>your 1.2 code runs unchanged on any 3.0 device</b>, and for anything newer you must ask first.</p>
+
+<h3>Asking from the host</h3>
+<p>OpenCL 3.0 added queries that describe exactly what a device supports. Many return arrays of <code>cl_name_version</code>: a name plus a version packed into one number, which you unpack with <code>CL_VERSION_MAJOR()</code> and <code>CL_VERSION_MINOR()</code>.</p>
+<div class="table-wrap"><table>
+<tr><th>Query (OpenCL 3.0)</th><th>Tells you</th></tr>
+<tr><td><code>CL_DEVICE_NUMERIC_VERSION</code></td><td>The device’s OpenCL version as a number, so you no longer have to parse the <code>"OpenCL 3.0 …"</code> string</td></tr>
+<tr><td><code>CL_DEVICE_OPENCL_C_ALL_VERSIONS</code></td><td>Every OpenCL C version the compiler accepts (e.g. 1.0, 1.1, 1.2, 3.0)</td></tr>
+<tr><td><code>CL_DEVICE_OPENCL_C_FEATURES</code></td><td>The optional kernel-language features, e.g. <code>__opencl_c_subgroups</code>, <code>__opencl_c_fp64</code></td></tr>
+<tr><td><code>CL_DEVICE_EXTENSIONS_WITH_VERSION</code></td><td>The extensions, each with its own version</td></tr>
+<tr><td><code>CL_DEVICE_SVM_CAPABILITIES</code></td><td>0 if there is no shared virtual memory, otherwise which kinds</td></tr>
+<tr><td><code>CL_DEVICE_ATOMIC_MEMORY_CAPABILITIES</code></td><td>Which memory orders and scopes the C11-style atomics support</td></tr>
+<tr><td><code>CL_DEVICE_DEVICE_ENQUEUE_CAPABILITIES</code></td><td>Whether kernels can launch kernels</td></tr>
+<tr><td><code>CL_DEVICE_NON_UNIFORM_WORK_GROUP_SUPPORT</code></td><td>Whether the global size may be a non-multiple of the local size</td></tr>
+<tr><td><code>CL_DEVICE_MAX_NUM_SUB_GROUPS</code></td><td>0 if there are no sub-groups</td></tr>
+<tr><td><code>CL_DEVICE_IL_VERSION</code></td><td>Which SPIR-V versions the device can load (empty if none)</td></tr>
+</table></div>
+<p>This function from the example prints the most useful ones:</p>
+<div data-code data-file="09_modern/modern.c" data-lines="62-122" data-notes="09_modern/modern.c"></div>
+
+<h3>Asking from the kernel</h3>
+<p>Inside a kernel, the compiler defines a <b>feature macro</b> for every optional feature the device has, so you can test it with the preprocessor:</p>
+<pre data-code data-lang="cl" data-title="feature macros in OpenCL C 3.0">
+#ifdef __opencl_c_subgroups
+    int s = sub_group_reduce_add(x);     /* the device has sub-groups */
+#else
+    /* ... the OpenCL 1.2 way, with local memory and barriers ... */
+#endif
+</pre>
+<div class="table-wrap"><table>
+<tr><th>Feature macro</th><th>Enables</th></tr>
+<tr><td><code>__opencl_c_subgroups</code></td><td><code>get_sub_group_id()</code>, <code>sub_group_reduce_add()</code>, <code>sub_group_broadcast()</code>, …</td></tr>
+<tr><td><code>__opencl_c_generic_address_space</code></td><td>Plain pointers that can point into global, local or private memory</td></tr>
+<tr><td><code>__opencl_c_atomic_order_seq_cst</code>, <code>__opencl_c_atomic_scope_device</code></td><td>Stronger C11-style atomic orders and scopes</td></tr>
+<tr><td><code>__opencl_c_program_scope_global_variables</code></td><td><code>__global</code> variables outside any kernel</td></tr>
+<tr><td><code>__opencl_c_work_group_collective_functions</code></td><td><code>work_group_reduce_add()</code>, <code>work_group_scan_inclusive_add()</code>, <code>work_group_broadcast()</code></td></tr>
+<tr><td><code>__opencl_c_device_enqueue</code>, <code>__opencl_c_pipes</code></td><td>Kernels launching kernels; pipes between kernels</td></tr>
+<tr><td><code>__opencl_c_fp64</code>, <code>__opencl_c_int64</code></td><td><code>double</code> and 64-bit integers</td></tr>
+<tr><td><code>__opencl_c_images</code>, <code>__opencl_c_read_write_images</code></td><td>Image types; images read and written in the same kernel</td></tr>
+</table></div>
+
+<div class="callout mistake">
+<p class="callout-title">Common mistake: forgetting <code>-cl-std</code></p>
+<p>If you don’t pass <code>-cl-std</code> to <code>clBuildProgram</code>, the compiler uses the <b>highest OpenCL C 1.x version</b> the device supports, even on a 3.0 or 3.1 device. The 3.0 feature macros and functions are then missing. Pass <code>-cl-std=CL3.0</code> (or <code>CL3.1</code>), and only after checking <code>CL_DEVICE_OPENCL_C_ALL_VERSIONS</code>: asking for a version the device lacks makes the build fail.</p>
+</div>
+<div data-code data-file="09_modern/modern.c" data-lines="179-187" data-notes="09_modern/modern.c"></div>
+
+<h3>Headers and host API</h3>
+<ul>
+<li>Set <code>#define CL_TARGET_OPENCL_VERSION 300</code> (or <code>310</code> for 3.1) before including <code>CL/cl.h</code> to see the newer functions and constants. The value says which API you <i>compile against</i>, not what the device supports, so you still check the device at run time.</li>
+<li>From 2.0 on, <code>clCreateCommandQueue</code> is deprecated in favour of <code>clCreateCommandQueueWithProperties(ctx, device, props, &amp;err)</code>, where <code>props</code> is a 0-terminated list such as <code>{CL_QUEUE_PROPERTIES, CL_QUEUE_PROFILING_ENABLE, 0}</code>. The old call still works; define <code>CL_USE_DEPRECATED_OPENCL_1_2_APIS</code> to silence the warning if you must support 1.2 devices too.</li>
+<li>Kernels can also be loaded as <b>SPIR-V</b> (a pre-compiled, portable binary) with <code>clCreateProgramWithIL</code> when <code>CL_DEVICE_IL_VERSION</code> isn’t empty.</li>
+</ul>
+
+<h2 id="v31">OpenCL 3.1: a higher floor</h2>
+<p>The features below had already shipped widely as extensions or optional features, so <b>OpenCL 3.1</b> (released by Khronos in May 2026) made them mandatory. A conformant 3.1 device must support:</p>
+<div class="table-wrap"><table>
+<tr><th>Now required in 3.1</th><th>Was</th><th>What you get</th></tr>
+<tr><td><b>Sub-groups</b></td><td>optional (<code>cl_khr_subgroups</code>, <code>__opencl_c_subgroups</code>)</td><td>Access to the hardware’s SIMD groups (see the animation below)</td></tr>
+<tr><td><b>SPIR-V 1.0 – 1.4</b> kernels</td><td>optional in 3.0 (<code>cl_khr_il_program</code>)</td><td>Ship pre-compiled portable kernels; compile from other languages</td></tr>
+<tr><td>Sub-group shuffles</td><td><code>cl_khr_subgroup_shuffle</code>, <code>cl_khr_subgroup_shuffle_relative</code></td><td><code>sub_group_shuffle()</code>, <code>sub_group_shuffle_xor()</code>, <code>sub_group_shuffle_up()</code>/<code>_down()</code></td></tr>
+<tr><td>Sub-group rotate</td><td><code>cl_khr_subgroup_rotate</code></td><td><code>sub_group_rotate()</code></td></tr>
+<tr><td>More sub-group types</td><td><code>cl_khr_subgroup_extended_types</code></td><td>Sub-group functions on <code>char</code>, <code>short</code> and vector types</td></tr>
+<tr><td>Integer dot products</td><td><code>cl_khr_integer_dot_product</code></td><td><code>dot()</code> and <code>dot_acc_sat()</code> on 8-bit vectors: the core operation of quantized AI inference</td></tr>
+<tr><td>Extended bit operations</td><td><code>cl_khr_extended_bit_ops</code></td><td><code>bitfield_extract_signed()</code>, <code>bitfield_insert()</code>, <code>bit_reverse()</code></td></tr>
+<tr><td>Suggested work-group size</td><td><code>cl_khr_suggested_local_work_size</code></td><td><code>clGetKernelSuggestedLocalWorkSize()</code>: the driver proposes a good local size for a kernel and global size</td></tr>
+<tr><td>Device UUID</td><td><code>cl_khr_device_uuid</code></td><td><code>CL_DEVICE_UUID</code>, the same identifier Vulkan reports, so the two APIs can find the same GPU</td></tr>
+<tr><td>SPIR-V queries</td><td><code>cl_khr_spirv_queries</code></td><td><code>CL_DEVICE_SPIRV_EXTENSIONS</code>, <code>CL_DEVICE_SPIRV_CAPABILITIES</code>, …</td></tr>
+</table></div>
+<p>The promoted extensions keep working under their old names. In the core API they lose the <code>KHR</code> suffix: <code>CL_DEVICE_UUID_KHR</code> becomes <code>CL_DEVICE_UUID</code> with the <b>same numeric value</b>, and <code>clGetKernelSuggestedLocalWorkSizeKHR</code> becomes <code>clGetKernelSuggestedLocalWorkSize</code>.</p>
+
+<h3>Other changes in 3.1</h3>
+<ul>
+<li><b>OpenCL C 3.1</b>: build with <code>-cl-std=CL3.1</code>; then <code>__OPENCL_C_VERSION__</code> is 310 (<code>CL_VERSION_3_1</code>). The shuffle, rotate and extended bit-operation functions are then available without testing their extension macros (the spec says “the extension macro <i>or</i> OpenCL C 3.1 or newer”).</li>
+<li><code>printf</code> in kernels accepts the <code>z</code> and <code>t</code> length modifiers, so <code>printf("%zu\n", get_global_id(0))</code> is now correct.</li>
+<li><code>CL_DEVICE_MAX_WORK_ITEM_SIZES</code> is deprecated in favour of the clearer name <code>CL_DEVICE_MAX_WORK_GROUP_SIZES</code>, with the same value and meaning.</li>
+<li><code>CL_DEVICE_HOST_UNIFIED_MEMORY</code> (deprecated in 2.0) is un-deprecated and clarified: it tells you whether the device shares memory with the host, i.e. an integrated rather than a discrete GPU.</li>
+<li><code>clSetKernelArg</code> may set a <code>__local</code> argument’s size to 0 when a launch needs no local memory.</li>
+<li>Memory-model clarifications for atomics and scopes. (Version 3.1.0 also made “seeing an event reach <code>CL_COMPLETE</code>” a synchronization point, but 3.1.1 reverted it, so keep using <code>clWaitForEvents</code> or <code>clFinish</code>.)</li>
+<li>The specification is now a single unified document covering every version and all KHR/EXT extensions.</li>
+</ul>
+<div class="callout version">
+<p class="callout-title">Still optional in 3.1</p>
+<p>Shared virtual memory, device-side enqueue, pipes, the generic address space, <code>double</code> and images remain optional: keep querying them as in 3.0. <b>Command buffers</b> (<code>cl_khr_command_buffer</code>: record a sequence of commands once, replay it cheaply) were finalized as an extension in spec revision 3.1.2. Khronos lists unified shared memory, cooperative matrix operations and new AI data types (int4, fp8) as work in progress.</p>
+</div>
+<div class="callout note">
+<p class="callout-title">Can I use 3.1 today?</p>
+<p>When 3.1 was released, Khronos announced implementations in progress from Arm, Imagination, Intel and Qualcomm, plus the open-source Rusticl (Mesa), PoCL and clvk. Check yours with <code>clinfo</code>: look at <b>Device Version</b>. Our test machine runs PoCL 5.0, an OpenCL <b>3.0</b> device that already offers sub-groups and <code>cl_khr_subgroup_shuffle</code>, which is exactly why the portable pattern below matters.</p>
+</div>
+
+<h2 id="subgroups">Sub-groups, step by step</h2>
+<p>A <b>sub-group</b> is the set of work-items the hardware runs in lock-step, called a warp on NVIDIA and a wavefront on AMD (Module 12). Sub-group functions let those work-items exchange values through registers, which is faster than local memory and needs no barrier.</p>
+<div data-anim="subgroup"></div>
+<div class="callout tip">
+<p class="callout-title">Tip: don’t assume a sub-group size</p>
+<p>Sizes differ by device (8, 16, 32 or 64 are common) and can even differ between kernels on the same device. Read <code>get_sub_group_size()</code> in the kernel, or ask the host with <code>clGetKernelSubGroupInfo(…, CL_KERNEL_MAX_SUB_GROUP_SIZE_FOR_NDRANGE, …)</code>. And as with barriers, every work-item in a sub-group must reach a sub-group collective such as <code>sub_group_reduce_add</code>.</p>
+</div>
+
+<h2 id="portable">A portable pattern</h2>
+<p>Use a feature when it exists, and keep a 1.2 path for when it doesn’t. The host checks the device version and features, picks <code>-cl-std</code>, and the kernel tests macros:</p>
+<ol>
+<li><b>Host:</b> read the version (<code>CL_DEVICE_VERSION</code> works everywhere; <code>CL_DEVICE_NUMERIC_VERSION</code> on 3.0+).</li>
+<li><b>Host:</b> on 3.0+, check <code>CL_DEVICE_OPENCL_C_ALL_VERSIONS</code> and build with the newest <code>-cl-std</code> available.</li>
+<li><b>Host:</b> call a 3.1 function only if the device is 3.1, or the extension is in <code>CL_DEVICE_EXTENSIONS</code> (then call the <code>…KHR</code> version through <code>clGetExtensionFunctionAddressForPlatform</code>).</li>
+<li><b>Kernel:</b> <code>#if __OPENCL_C_VERSION__ &gt;= 310 || defined(cl_khr_subgroup_shuffle)</code> etc., with an OpenCL C 1.2 <code>#else</code>.</li>
+</ol>
+
+<h2 id="example">Example: modern.c</h2>
+<p>The program prints what the device supports, builds with the newest OpenCL C, then runs three kernels that use sub-group reduce, sub-group shuffle and the int8 <code>dot()</code> when available, checking every result on the CPU. It builds against 3.0 headers by default and also compiles with 1.2-only headers (macOS); see <code>examples/README.md</code> for the 3.1 build.</p>
+<div data-code data-file="09_modern/modern.cl" data-class="tall"></div>
+<p>The 3.1 parts of the host program: report the promoted features, then ask for a suggested work-group size:</p>
+<div data-code data-file="09_modern/modern.c" data-lines="157-177" data-notes="09_modern/modern.c"></div>
+<div data-code data-file="09_modern/modern.c" data-lines="319-333" data-notes="09_modern/modern.c"></div>
+<details class="full"><summary>Show the whole of modern.c</summary><div class="inner">
+<div data-code data-file="09_modern/modern.c" data-class="tall"></div>
+</div></details>
+<p>Output on our test machine (PoCL 5.0, an OpenCL 3.0 device):</p>
+<div data-code data-file="09_modern/sample_output.txt" data-lang="text" data-class="tall"></div>
+<p>Notice what happened: the device is 3.0, so the program built with <code>-cl-std=CL3.0</code> and used <code>sub_group_reduce_add</code> and <code>sub_group_shuffle</code> (the latter through the extension). It has no integer-dot-product support, so <code>dot_int8</code> used the hand-written fallback. On a 3.1 device every line of the “3.1 core features” list says <i>core</i>.</p>
+
+<div class="quiz" data-quiz="m13">
+<h2>Quiz</h2>
+<div class="q" data-answer="1"><p class="q-text">1. Your kernel uses <code>sub_group_reduce_add</code>, and the device is OpenCL 3.0. What must be true?</p>
+<ul><li>Nothing: every 3.0 device has sub-groups</li><li>The device supports sub-groups: the <code>__opencl_c_subgroups</code> feature (building with <code>-cl-std=CL3.0</code>) or the <code>cl_khr_subgroups</code> extension</li><li>The device must be a GPU</li></ul>
+<div class="why">In 3.0 sub-groups are optional. They became mandatory only in OpenCL 3.1.</div></div>
+<div class="q" data-answer="2"><p class="q-text">2. You call <code>clBuildProgram</code> with no options on an OpenCL 3.0 device. Which OpenCL C version is used?</p>
+<ul><li>OpenCL C 3.0</li><li>The newest version the device supports</li><li>The highest OpenCL C <b>1.x</b> version the device supports</li></ul>
+<div class="why">For compatibility the default is the highest 1.x version. Pass <code>-cl-std=CL3.0</code> or <code>-cl-std=CL3.1</code> to use the newer language.</div></div>
+<div class="q" data-answer="0"><p class="q-text">3. Which of these is mandatory in OpenCL 3.1?</p>
+<ul><li>Sub-groups and loading SPIR-V kernels</li><li>Shared virtual memory</li><li>Device-side enqueue</li></ul>
+<div class="why">3.1 requires sub-groups, SPIR-V 1.0–1.4 and nine promoted extensions. SVM and device-side enqueue remain optional.</div></div>
+<div class="q" data-answer="1"><p class="q-text">4. What does <code>sub_group_shuffle(x, (lane + 1) % size)</code> do?</p>
+<ul><li>Writes <code>x</code> to local memory</li><li>Returns the value of <code>x</code> held by the next lane in the same sub-group, without local memory or a barrier</li><li>Sorts the sub-group’s values</li></ul>
+<div class="why">Shuffles move values between lanes of a sub-group through registers. 3.1 also adds <code>sub_group_rotate(x, 1)</code> for exactly this pattern.</div></div>
+<div class="q" data-answer="2"><p class="q-text">5. Why does <code>#define CL_TARGET_OPENCL_VERSION 300</code> not guarantee that 3.0 features work?</p>
+<ul><li>It is ignored by all compilers</li><li>It requires a 3.0 GPU in the build machine</li><li>It only selects which API the headers declare; the device found at run time may still be 1.2, so you must query it</li></ul>
+<div class="why">Compile-time headers and run-time devices are independent. Always check the device version and features before using them.</div></div>
+</div>

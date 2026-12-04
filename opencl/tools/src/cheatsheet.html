@@ -84,7 +84,7 @@ double ms = (t1 - t0) * 1e-6;
 </pre>
 
 <h2 id="kernel">Kernel side (OpenCL C)</h2>
-<pre data-code data-lang="c" data-title="kernel essentials">
+<pre data-code data-lang="cl" data-title="kernel essentials">
 __kernel void k(__global float *buf,        /* device memory (buffers)      */
                 __constant float *table,    /* small read-only, cached      */
                 __local float *scratch,     /* per work-group, host sets size */
@@ -112,6 +112,41 @@ __kernel void k(__global float *buf,        /* device memory (buffers)      */
 <tr><td>Safe concurrent update</td><td><code>atomic_add(&amp;p[i], v)</code>, <code>atomic_inc</code>, <code>atomic_cmpxchg</code> (32-bit int)</td></tr>
 <tr><td>Debug output</td><td><code>if (get_global_id(0) == 0) printf("%d\n", x);</code></td></tr>
 <tr><td>Vector load/store from scalar pointer</td><td><code>vload4(i, ptr)</code>, <code>vstore4(v, i, ptr)</code></td></tr>
+</table></div>
+
+<h2 id="modern">OpenCL 3.0 / 3.1</h2>
+<pre data-code data-lang="c" data-title="checking for newer features (host)">
+#define CL_TARGET_OPENCL_VERSION 300          /* 310 for 3.1 headers; the device may still be older */
+cl_version v;                                 /* 3.0+: numeric device version */
+clGetDeviceInfo(dev, CL_DEVICE_NUMERIC_VERSION, sizeof v, &v, NULL);
+if (CL_VERSION_MAJOR(v) >= 3) {
+    /* arrays of cl_name_version { name, version }: size query first */
+    clGetDeviceInfo(dev, CL_DEVICE_OPENCL_C_ALL_VERSIONS, 0, NULL, &size);  /* 1.2, 3.0, 3.1... */
+    clGetDeviceInfo(dev, CL_DEVICE_OPENCL_C_FEATURES, 0, NULL, &size);      /* __opencl_c_subgroups... */
+}
+clBuildProgram(prog, 1, &dev, "-cl-std=CL3.0", NULL, NULL);  /* without it: highest OpenCL C 1.x! */
+clGetDeviceInfo(dev, CL_DEVICE_SVM_CAPABILITIES, sizeof caps, &caps, NULL); /* 0 = no SVM */
+/* 3.1 core (or cl_khr_suggested_local_work_size / cl_khr_device_uuid as ...KHR): */
+clGetKernelSuggestedLocalWorkSize(q, k, 1, NULL, &global, &local);
+clGetDeviceInfo(dev, CL_DEVICE_UUID, CL_UUID_SIZE, uuid, NULL);
+</pre>
+<pre data-code data-lang="cl" data-title="kernel side">
+#if defined(__opencl_c_subgroups) || defined(cl_khr_subgroups)
+    int s = sub_group_reduce_add(x);                 /* also _min, _max, scan_inclusive_add */
+#endif
+#if __OPENCL_C_VERSION__ >= 310 || defined(cl_khr_subgroup_shuffle)
+    int y = sub_group_shuffle(x, (get_sub_group_local_id() + 1) % get_sub_group_size());
+#endif
+#if __OPENCL_C_VERSION__ >= 310 || defined(cl_khr_subgroup_rotate)
+    int z = sub_group_rotate(x, 1);
+#endif
+#ifdef __opencl_c_integer_dot_product_input_4x8bit
+    int d = dot(a4, b4);                             /* char4 . char4, 3.1 core */
+#endif
+</pre>
+<div class="table-wrap"><table>
+<tr><th>Required in 3.1</th><th>Still optional in 3.1</th></tr>
+<tr><td>Everything in 1.2; sub-groups; SPIR-V 1.0–1.4; device UUID; integer dot product; extended bit ops; SPIR-V queries; sub-group shuffle, shuffle-relative, rotate, extended types; suggested local work size; OpenCL C 3.1</td><td>Shared virtual memory, device-side enqueue, pipes, generic address space, <code>double</code>, images, C11 atomic orders/scopes beyond the minimum, non-uniform work-groups</td></tr>
 </table></div>
 
 <h2 id="errors">Top error codes</h2>

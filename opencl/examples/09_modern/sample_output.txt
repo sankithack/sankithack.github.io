@@ -1,0 +1,54 @@
+Using device: cpu--0xd0c (OpenCL 3.0 PoCL HSTR: cpu-aarch64-unknown-linux-gnu-(null))
+
+[OpenCL 3.0 queries]
+  CL_DEVICE_NUMERIC_VERSION      3.0
+  OpenCL C versions              1.0 1.1 1.2 3.0
+  OpenCL C optional features     20:
+      __opencl_c_3d_image_writes
+      __opencl_c_images
+      __opencl_c_atomic_order_acq_rel
+      __opencl_c_atomic_order_seq_cst
+      __opencl_c_atomic_scope_device
+      __opencl_c_program_scope_global_variables
+      __opencl_c_generic_address_space
+      __opencl_c_subgroups
+      __opencl_c_atomic_scope_all_devices
+      __opencl_c_read_write_images
+      __opencl_c_fp64
+      __opencl_c_ext_fp32_global_atomic_add
+      __opencl_c_ext_fp32_local_atomic_add
+      __opencl_c_ext_fp32_global_atomic_min_max
+      __opencl_c_ext_fp32_local_atomic_min_max
+      __opencl_c_ext_fp64_global_atomic_add
+      __opencl_c_ext_fp64_local_atomic_add
+      __opencl_c_ext_fp64_global_atomic_min_max
+      __opencl_c_ext_fp64_local_atomic_min_max
+      __opencl_c_int64
+  Shared virtual memory          coarse-grain fine-grain
+  Max sub-groups per work-group  128
+  SPIR-V (IL) versions           none
+
+[OpenCL 3.1 core features]
+  cl_khr_device_uuid                 not available
+  cl_khr_extended_bit_ops            not available
+  cl_khr_integer_dot_product         not available
+  cl_khr_spirv_queries               not available
+  cl_khr_subgroup_extended_types     not available
+  cl_khr_subgroup_rotate             not available
+  cl_khr_subgroup_shuffle            available as extension
+  cl_khr_subgroup_shuffle_relative   not available
+  cl_khr_suggested_local_work_size   not available
+
+Building modern.cl with "-cl-std=CL3.0"
+  __OPENCL_C_VERSION__ = 300
+  sub-group reduce:  yes (sub_group_reduce_add)
+  sub-group shuffle: yes (sub_group_shuffle)
+  int8 dot():        no, written out by hand
+
+group_sum: work-groups of 256, sub-groups of 256 work-items
+group_sum: 4096 partial sums, total 3145722 (expected 3145722) OK
+neighbour: groups of 64 exchange values, e.g. in[0..3] = 100 101 102 103 -> out = 101 102 103 104 OK
+dot_int8: no suggestion API here, letting the driver choose (local = NULL)
+dot_int8: 4096 dot products, e.g. (-70,88,-47,72).(81,-88,-4,48) = -9770 OK
+
+PASSED

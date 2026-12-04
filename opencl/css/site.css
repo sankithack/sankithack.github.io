@@ -217,6 +217,7 @@ figcaption { font-size: .88rem; color: var(--muted); margin-top: 6px; text-align
 .code-head .fname { font-family: var(--mono); font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .code-head .lang { color: var(--muted); text-transform: uppercase; font-size: .7rem; letter-spacing: .06em; }
 .code pre { position: relative; margin: 0; overflow: auto; max-height: 560px; font: 13.5px/1.55 var(--mono); color: var(--code-text); padding: 10px 0; tab-size: 4; }
+.code pre code { display: block; background: none; border: 0; padding: 0; border-radius: 0; overflow-wrap: normal; }
 .code.tall pre { max-height: 760px; }
 .code.short pre { max-height: none; }
 .code .line { display: block; padding: 0 14px 0 0; white-space: pre; min-height: 1.55em; border-left: 3px solid transparent; }

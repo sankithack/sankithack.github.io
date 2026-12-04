@@ -1,21 +1,33 @@
-<!--meta
-title: 13. Where to go next
-page: m13
-out: modules/13-next.html
-desc: OpenCL 3.0 features, SYCL, CUDA and other APIs, libraries, official specs and resources, and project ideas.
--->
-<p class="kicker">Module 13</p>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>14. Where to go next · OpenCL from Zero</title>
+<meta name="description" content="Beyond OpenCL 3.1, SYCL, CUDA and other APIs, libraries, official specs and resources, and project ideas.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b63c9'/%3E%3Ctext x='16' y='21' font-family='monospace' font-weight='700' font-size='13' fill='white' text-anchor='middle'%3ECL%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="../css/site.css">
+<script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
+</head>
+<body data-root="../" data-page="m14">
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="layout">
+<aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
+<div class="main">
+<header class="topbar"></header>
+<main id="main" class="content">
+<p class="kicker">Module 14</p>
 <h1>Where to go next</h1>
 <p class="lede">You can now write, build, debug and speed up complete OpenCL programs. Here’s how to keep going: newer OpenCL features, the neighbouring technologies your knowledge transfers to, and the best references.</p>
 
 <h2 id="recap">What you can do now</h2><figure class="diagram">
-<svg viewBox="0 0 640 190" role="img" aria-label="Roadmap: from OpenCL 1.2, branch out to OpenCL 3.0 features, SYCL, CUDA and HIP, and Vulkan, Metal or WebGPU compute">
+<svg viewBox="0 0 640 190" role="img" aria-label="Roadmap: from OpenCL 1.2, branch out to OpenCL 3.x features, SYCL, CUDA and HIP, and Vulkan, Metal or WebGPU compute">
   <rect x="10" y="70" width="150" height="50" rx="10" style="fill:var(--accent)"/>
   <text x="85" y="92" text-anchor="middle" style="fill:var(--accent-ink);font-weight:700;font-size:13px">OpenCL 1.2</text>
   <text x="85" y="109" text-anchor="middle" style="fill:var(--accent-ink);font-size:11px">you are here ✓</text>
   <g style="stroke:var(--muted);stroke-width:2;fill:none"><path d="M160 95 C200 95 200 25 240 25"/><path d="M160 95 C200 95 200 75 240 75"/><path d="M160 95 C200 95 200 120 240 120"/><path d="M160 95 C200 95 200 168 240 168"/></g>
   <g font-size="12">
-    <rect x="240" y="6" width="390" height="38" rx="8" style="fill:var(--surface);stroke:var(--violet);stroke-width:2"/><text x="252" y="30" style="fill:var(--text)"><tspan style="font-weight:700;fill:var(--violet)">OpenCL 3.0 features</tspan>  sub-groups, SVM, SPIR-V</text>
+    <rect x="240" y="6" width="390" height="38" rx="8" style="fill:var(--surface);stroke:var(--violet);stroke-width:2"/><text x="252" y="30" style="fill:var(--text)"><tspan style="font-weight:700;fill:var(--violet)">OpenCL 3.0 / 3.1</tspan>  sub-groups, SPIR-V, command buffers</text>
     <rect x="240" y="56" width="390" height="38" rx="8" style="fill:var(--surface);stroke:var(--a-dev);stroke-width:2"/><text x="252" y="80" style="fill:var(--text)"><tspan style="font-weight:700;fill:var(--a-dev)">SYCL</tspan>  single-source C++, many vendors</text>
     <rect x="240" y="101" width="390" height="38" rx="8" style="fill:var(--surface);stroke:var(--a-mem);stroke-width:2"/><text x="252" y="125" style="fill:var(--text)"><tspan style="font-weight:700;fill:var(--a-mem)">CUDA / HIP</tspan>  NVIDIA and AMD ecosystems</text>
     <rect x="240" y="148" width="390" height="38" rx="8" style="fill:var(--surface);stroke:var(--a-host);stroke-width:2"/><text x="252" y="172" style="fill:var(--text)"><tspan style="font-weight:700;fill:var(--a-host)">Vulkan / Metal / WebGPU</tspan>  compute next to graphics</text>
@@ -29,30 +41,20 @@ desc: OpenCL 3.0 features, SYCL, CUDA and other APIs, libraries, official specs 
 <li>Describe the <b>platform model</b> (host, devices, compute units, processing elements), the <b>execution model</b> (NDRange, work-groups, work-items, IDs) and the <b>memory model</b> (global, constant, local, private).</li>
 <li>Write the 13-step host pipeline from memory, and kernels in OpenCL C with vector types and built-ins.</li>
 <li>Synchronize with barriers, atomics and events; debug with error codes and build logs; and optimize with coalescing, tiling, good work-group sizes and profiling.</li>
+<li>Query an OpenCL 3.0/3.1 device’s optional features, use sub-groups, and write code that falls back to 1.2.</li>
 </ul>
 
-<h2 id="cl3">OpenCL 3.0 and beyond</h2>
-<p>OpenCL 3.0 kept 1.2 as the mandatory core and made everything newer <b>optional and queryable</b>. Once your 1.2 code works, you can opt into newer features where the device supports them:</p>
+<h2 id="cl3">Beyond OpenCL 3.1</h2>
+<p><a href="13-modern.html">Module 13</a> covered OpenCL 3.0 and 3.1. These are the next things to explore within OpenCL itself:</p>
 <div class="table-wrap"><table>
-<tr><th>Feature (since)</th><th>What it gives you</th><th>How to check</th></tr>
-<tr><td>Shared virtual memory (2.0)</td><td>Host and device share pointers; fewer explicit copies</td><td><code>CL_DEVICE_SVM_CAPABILITIES</code></td></tr>
-<tr><td>Device-side enqueue (2.0)</td><td>Kernels launch kernels (recursion-like algorithms)</td><td><code>CL_DEVICE_DEVICE_ENQUEUE_CAPABILITIES</code></td></tr>
-<tr><td>Work-group collectives (2.0)</td><td><code>work_group_reduce_add</code>, <code>work_group_scan_inclusive_add</code>, <code>work_group_broadcast</code></td><td><code>CL_DEVICE_WORK_GROUP_COLLECTIVE_FUNCTIONS_SUPPORT</code></td></tr>
-<tr><td>Sub-groups (2.1, or the <code>cl_khr_subgroups</code> extension)</td><td>Direct access to the SIMD group (warp): shuffles, ballots, fast reductions</td><td><code>CL_DEVICE_MAX_NUM_SUB_GROUPS</code></td></tr>
-<tr><td>SPIR-V kernels (2.1)</td><td>Ship pre-compiled portable binaries; write kernels in other languages</td><td><code>CL_DEVICE_IL_VERSION</code>, <code>clCreateProgramWithIL</code></td></tr>
-<tr><td>C++ for OpenCL</td><td>Templates and classes in kernels, compiled by Clang to SPIR-V</td><td>Requires SPIR-V support</td></tr>
+<tr><th>Topic</th><th>What it gives you</th><th>Status</th></tr>
+<tr><td><b>Command buffers</b> (<code>cl_khr_command_buffer</code>)</td><td>Record a sequence of commands once and replay it with very little overhead</td><td>Extension, finalized in spec revision 3.1.2</td></tr>
+<tr><td><b>Shared virtual memory</b></td><td>Host and device share pointers; fewer explicit copies</td><td>Optional since 3.0 (<code>CL_DEVICE_SVM_CAPABILITIES</code>); a unified SVM extension is experimental</td></tr>
+<tr><td><b>SPIR-V</b> and <b>C++ for OpenCL</b></td><td>Pre-compiled portable kernels; templates and classes in kernels, compiled by Clang</td><td>SPIR-V loading required in 3.1</td></tr>
+<tr><td><b>Sub-group algorithms</b></td><td>Scans, ballots and shuffles for faster reductions, sorting and stream compaction</td><td>Sub-groups required in 3.1</td></tr>
+<tr><td>Unified shared memory, cooperative matrix ops, int4/fp8 types</td><td>Features aimed at AI and HPC workloads</td><td>Listed by Khronos as in progress (2026)</td></tr>
 </table></div>
-<pre data-code data-lang="c" data-title="OpenCL 3.0: asking which OpenCL C features a device supports">
-/* Requires #define CL_TARGET_OPENCL_VERSION 300 and a 3.0 platform. */
-size_t size = 0;
-clGetDeviceInfo(device, CL_DEVICE_OPENCL_C_FEATURES, 0, NULL, &size);
-cl_name_version *features = malloc(size);
-clGetDeviceInfo(device, CL_DEVICE_OPENCL_C_FEATURES, size, features, NULL);
-for (size_t i = 0; i < size / sizeof *features; i++)
-    printf("%s\n", features[i].name);      /* e.g. __opencl_c_subgroups */
-free(features);
-</pre>
-<p>Kernels opt into the newer language with the build option <code>-cl-std=CL3.0</code> and can test features with <code>#ifdef __opencl_c_subgroups</code> and similar macros.</p>
+<p>Kernels opt into the newest language with <code>-cl-std=CL3.1</code> (or <code>CL3.0</code>) and test optional features with macros such as <code>#ifdef __opencl_c_subgroups</code>.</p>
 
 <h2 id="neighbours">Neighbouring technologies</h2>
 <p>Everything you learned (work-items, groups, local memory, barriers, coalescing, transfers) carries straight over. Only the spelling changes.</p>
@@ -119,11 +121,11 @@ int main() {
 <p>The <a href="../cheatsheet.html">one-page cheat sheet</a> lists every API call in pipeline order with its signature. Print it, or keep it open while you write your first programs from scratch.</p>
 </div>
 
-<div class="quiz" data-quiz="m13">
+<div class="quiz" data-quiz="m14">
 <h2>Quiz</h2>
-<div class="q" data-answer="1"><p class="q-text">1. In OpenCL 3.0, how do you know whether a device supports shared virtual memory?</p>
+<div class="q" data-answer="1"><p class="q-text">1. In OpenCL 3.0 and 3.1, how do you know whether a device supports shared virtual memory?</p>
 <ul><li>All 3.0 devices support it</li><li>Query it, e.g. <code>CL_DEVICE_SVM_CAPABILITIES</code>; 2.x features are optional in 3.0</li><li>Check the OpenCL C version string</li></ul>
-<div class="why">OpenCL 3.0 made every post-1.2 feature optional. Always query before relying on one.</div></div>
+<div class="why">SVM is optional in both 3.0 and 3.1. Always query before relying on an optional feature.</div></div>
 <div class="q" data-answer="2"><p class="q-text">2. What is SPIR-V?</p>
 <ul><li>An NVIDIA GPU architecture</li><li>A debugging tool</li><li>A portable binary intermediate language for kernels and shaders, loadable with <code>clCreateProgramWithIL</code></li></ul>
 <div class="why">SPIR-V lets you ship pre-compiled kernels and compile from languages other than OpenCL C. Vulkan uses it too.</div></div>
@@ -134,3 +136,15 @@ int main() {
 <ul><li>local memory + <code>__threadfence()</code></li><li><code>__shared__</code> memory + <code>__syncthreads()</code></li><li>constant memory + <code>cudaDeviceSynchronize()</code></li></ul>
 <div class="why">OpenCL <code>__local</code> = CUDA <code>__shared__</code>, and <code>barrier()</code> = <code>__syncthreads()</code>.</div></div>
 </div>
+</main>
+</div>
+</div>
+<div class="scrim"></div>
+<script src="../js/glossary-data.js"></script>
+<script src="../js/code-data.js"></script>
+<script src="../js/notes.js"></script>
+<script src="../js/code.js"></script>
+<script src="../js/stepper.js"></script>
+<script src="../js/core.js"></script>
+</body>
+</html>

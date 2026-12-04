@@ -316,3 +316,51 @@ NOTES['m11-log'] = [
   ['CL_PROGRAM_BUILD_LOG, 0, NULL, &size', 'First call: ask only for the size of the log.'],
   ['CL_PROGRAM_BUILD_LOG, size, log, NULL', 'Second call: fetch the text. It is per device, so pass the device you built for.']
 ];
+
+NOTES['09_modern/modern.c'] = [
+  ['#define CL_TARGET_OPENCL_VERSION 300', 'Compile against the OpenCL 3.0 API. This only decides which functions the headers declare; the device found at run time may still be older, so we check it below.'],
+  ['#define CL_USE_DEPRECATED_OPENCL_1_2_APIS', '<code>clCreateCommandQueue</code> is deprecated in 2.0+ headers. We still need it for 1.x devices, so this silences the warning.'],
+  ['#define CL_DEVICE_UUID 0x106A', 'OpenCL 3.1 promoted <code>CL_DEVICE_UUID_KHR</code> to core as <code>CL_DEVICE_UUID</code>, with the same number. Defining it ourselves lets the file compile with headers older than 3.1.'],
+  ['typedef cl_int (CL_API_CALL *suggest_fn)', 'Extension functions are not linked directly: you look them up at run time and call them through a pointer of this type.'],
+  ['sscanf(v, "OpenCL %d.%d", major, minor);', '<code>CL_DEVICE_VERSION</code> always starts with <code>"OpenCL &lt;major&gt;.&lt;minor&gt; "</code>, on every version, so parsing it works even on 1.x devices.'],
+  ['static int has_extension', 'Extensions are listed as one space-separated string. Padding it with spaces avoids false matches such as <code>cl_khr_subgroups</code> inside <code>cl_khr_subgroups_extra</code>.'],
+  ['static cl_name_version *get_name_versions', 'OpenCL 3.0 reports features, extensions and language versions as arrays of <code>cl_name_version</code>: a name plus a packed version number.'],
+  ['CL_VERSION_MAJOR(v[i].version) == major', '<code>CL_VERSION_MAJOR</code>/<code>MINOR</code> unpack the 3.0 packed version format.'],
+  ['CL_DEVICE_NUMERIC_VERSION, sizeof num', 'The device version as a number (3.0+), with no string parsing.'],
+  ['CL_DEVICE_OPENCL_C_ALL_VERSIONS', 'Every OpenCL C version the compiler accepts. Use it to choose <code>-cl-std</code>.'],
+  ['CL_DEVICE_OPENCL_C_FEATURES', 'The optional kernel-language features. Each name is also a macro the kernel compiler defines, e.g. <code>__opencl_c_subgroups</code>.'],
+  ['CL_DEVICE_SVM_CAPABILITIES, sizeof svm', 'Shared virtual memory is optional in 3.0 and 3.1: 0 means not supported.'],
+  ['CL_DEVICE_MAX_NUM_SUB_GROUPS, sizeof max_sub_groups', '0 means no sub-groups. Every OpenCL 3.1 device must report at least 1.'],
+  ['CL_DEVICE_IL_VERSION, 0, NULL, &size', 'Which SPIR-V versions the device can load. OpenCL 3.1 requires SPIR-V 1.0 to 1.4.'],
+  ['static const char *promoted_31[]', 'The nine extensions OpenCL 3.1 made part of the core specification.'],
+  ['const char *status = is31 ? "core (OpenCL 3.1)"', 'On a 3.1 device each is core. On older devices, check the extension list instead.'],
+  ['CHECK(clGetDeviceInfo(device, CL_DEVICE_UUID, sizeof uuid, uuid, NULL));', 'A 16-byte identifier that is the same as Vulkan’s <code>deviceUUID</code>, so OpenCL and Vulkan code can find the same physical GPU.'],
+  ['CL_DEVICE_INTEGER_DOT_PRODUCT_CAPABILITIES, sizeof caps', 'Bit 1: <code>dot()</code> on <code>char4</code>/<code>uchar4</code>. Bit 0: on 4×8-bit values packed into a <code>uint</code>.'],
+  ['if (is30 && supports_c_version(device, 3, 1)) std = "-cl-std=CL3.1";', 'Ask for the newest OpenCL C the device accepts. Without <code>-cl-std</code> the compiler would use OpenCL C 1.x even on a 3.x device.'],
+  ['if (major > 1 || minor >= 2) std = "-cl-std=CL1.2";', 'Older devices: request 1.2 explicitly if they have it, otherwise use the default.'],
+  ['queue = clCreateCommandQueueWithProperties(ctx, device, NULL, &err);', 'The 2.0+ way to create a queue. <code>NULL</code> properties = an in-order queue without profiling.'],
+  ['queue = clCreateCommandQueue(ctx, device, 0, &err);', 'The 1.2 call, used only for 1.x devices.'],
+  ['printf("  __OPENCL_C_VERSION__ = %d\\n", flags[0]);', 'The kernel reported which <code>#if</code> branches the device compiler took.'],
+  ['CL_KERNEL_MAX_SUB_GROUP_SIZE_FOR_NDRANGE', 'Ask how wide the sub-groups will be for this kernel and this work-group size (2.1+ API).'],
+  ['if (out[i] != want) good = 0;', 'Every result is checked on the CPU, whichever code path the kernel used.'],
+  ['CHECK(clGetKernelSuggestedLocalWorkSize(queue, k, 1, NULL, &n, &suggested));', 'OpenCL 3.1 core: the driver proposes a local size for this kernel and global size. Compiled only with 3.1 headers (<code>CL_VERSION_3_1</code>), called only on 3.1 devices.'],
+  ['clGetExtensionFunctionAddressForPlatform(', 'On a 3.0 device with <code>cl_khr_suggested_local_work_size</code>, fetch the <code>…KHR</code> version of the same function at run time.'],
+  ['suggested ? &suggested : NULL', 'Use the suggestion if we got one, otherwise let the driver choose (local size NULL).']
+];
+
+NOTES['09_modern/modern.cl'] = [
+  ['#if defined(__opencl_c_subgroups) || defined(cl_khr_subgroups)', 'Sub-group functions exist if the OpenCL C 3.0 feature macro or the older extension macro is defined. Required on 3.1 devices.'],
+  ['((__OPENCL_C_VERSION__ >= 310) || defined(cl_khr_subgroup_shuffle))', '<code>sub_group_shuffle</code> is core in OpenCL C 3.1 and comes from an extension before that.'],
+  ['#if defined(__opencl_c_integer_dot_product_input_4x8bit)', 'Feature macro for the 8-bit integer <code>dot()</code> built-in (from <code>cl_khr_integer_dot_product</code>, promoted in 3.1).'],
+  ['flags[0] = __OPENCL_C_VERSION__;', '120, 300 or 310, depending on the <code>-cl-std</code> the host chose.'],
+  ['int s = sub_group_reduce_add(x);', 'Every work-item gets the sum of <code>x</code> over its whole sub-group, with no local memory and no barrier.'],
+  ['if (get_sub_group_local_id() == 0)', 'One work-item per sub-group (lane 0) stores the sub-group’s sum.'],
+  ['scratch[get_sub_group_id()] = s;', 'Only one value per sub-group goes through local memory.'],
+  ['for (uint i = 0; i < get_num_sub_groups(); i++)', 'Work-item 0 adds the few sub-group sums.'],
+  ['scratch[lid] = x;', 'The OpenCL 1.2 fallback: the local-memory tree from Module 10.'],
+  ['out[gid] = sub_group_shuffle(in[gid], (me + 1) % size);', 'Read the value held by the next lane of the sub-group, wrapping at the end: an exchange through registers.'],
+  ['out[gid] = scratch[(me + 1) % size];', 'Fallback: the same exchange through local memory, which needs a barrier.'],
+  ['lane[gid] = (int)me;', 'Record where this work-item sat, so the host can check the answer for any sub-group size.'],
+  ['out[i] = dot(a[i], b[i]);', 'One built-in call: a₀b₀ + a₁b₁ + a₂b₂ + a₃b₃ on signed bytes, often a single hardware instruction.'],
+  ['int4 x = convert_int4(a[i]);', 'Fallback: widen to 32-bit ints, then multiply and add by hand.']
+];

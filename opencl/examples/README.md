@@ -1,6 +1,6 @@
 # OpenCL from Zero: example programs
 
-Complete, runnable OpenCL 1.2 programs that go with the course. Each folder
+Complete, runnable OpenCL programs (1.2, plus one for 3.0/3.1) that go with the course. Each folder
 holds the host program (`.c`), its kernel (`.cl`) and `sample_output.txt`,
 the real output from a run on PoCL (a CPU OpenCL implementation).
 
@@ -15,6 +15,7 @@ the real output from a run on PoCL (a CPU OpenCL implementation).
 | `06_events`     | Events, wait lists, out-of-order queues, profiling timeline | 9, 12 |
 | `07_errors`     | Six common mistakes made on purpose, and the error each produces | 11 |
 | `08_perf`       | Coalesced vs strided access, branch divergence, work-group sizes | 12 |
+| `09_modern`     | OpenCL 3.0/3.1: query versions and features, pick `-cl-std`, sub-groups, shuffles, int8 `dot()`, with 1.2 fallbacks | 13 |
 
 `common/clu.h` is a small helper header (error names, `CHECK()`, device
 selection, build-log printing). `01_vector_add` does not use it, so you
@@ -93,6 +94,23 @@ cd 01_vector_add && ./vector_add
 
 The helper picks the first GPU it finds, otherwise any device. To force a
 CPU device: `CLU_DEVICE=cpu ./matmul`.
+
+## OpenCL 3.0 and 3.1 (`09_modern`)
+
+Examples 00 to 08 target the OpenCL 1.2 API, which runs everywhere. `09_modern`
+targets the 3.0 API (`CL_TARGET_OPENCL_VERSION=300`, set in the file and in
+CMake). It checks the device version at run time and only uses a 3.0 or 3.1
+feature when the device reports it, so it also runs on 1.2 devices and on
+macOS.
+
+To use the OpenCL 3.1 core function `clGetKernelSuggestedLocalWorkSize`
+directly, build with headers released after May 2026 and an ICD loader that
+exports the 3.1 functions:
+```sh
+gcc -std=c99 -O2 -DCL_TARGET_OPENCL_VERSION=310 -I../common modern.c -o modern -lOpenCL
+```
+With an older loader that build fails to link (`undefined reference to
+clGetKernelSuggestedLocalWorkSize`). The default build works with any loader.
 
 ## Troubleshooting
 

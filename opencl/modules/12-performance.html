@@ -90,6 +90,11 @@ clGetKernelWorkGroupInfo(kernel, device, CL_KERNEL_PREFERRED_WORK_GROUP_SIZE_MUL
 printf("this kernel: up to %zu work-items per group, best in multiples of %zu\n", max_wg, multiple);
 </pre>
 
+<div class="callout version">
+<p class="callout-title">OpenCL 3.1: let the driver suggest, use sub-groups</p>
+<p>On OpenCL 3.1 (or with the <code>cl_khr_suggested_local_work_size</code> extension) you can ask the driver for a good local size: <code>clGetKernelSuggestedLocalWorkSize(queue, kernel, 1, NULL, &amp;global, &amp;local)</code>. Treat it as a starting point and still measure. Sub-groups, required in 3.1, also speed up reductions and scans: <code>sub_group_reduce_add</code> replaces most of the local-memory tree and its barriers (<a href="13-modern.html#subgroups">Module 13</a>).</p>
+</div>
+
 <h2 id="divergence">Rule 3: avoid branch divergence</h2>
 <p>Work-items in a SIMD group share one instruction stream. If they disagree at an <code>if</code>, the hardware runs <b>both</b> paths, with the lanes that didn’t take each path switched off.</p>
 <div data-anim="divergence"></div>

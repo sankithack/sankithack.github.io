@@ -131,8 +131,8 @@
 <tr><td>decides when work runs (enqueue) and waits for it</td><td>cannot start work on its own (in OpenCL 1.2)</td></tr>
 </table></div>
 <div class="callout version">
-<p class="callout-title">OpenCL 2.x / 3.0</p>
-<p>OpenCL 2.0 added <b>device-side enqueue</b> (a kernel can launch kernels) and <b>shared virtual memory</b> (host and device can share pointers). In 3.0 both are optional features: check <code>CL_DEVICE_DEVICE_ENQUEUE_CAPABILITIES</code> and <code>CL_DEVICE_SVM_CAPABILITIES</code> before relying on them.</p>
+<p class="callout-title">OpenCL 2.x / 3.0 / 3.1</p>
+<p>OpenCL 2.0 added <b>device-side enqueue</b> (a kernel can launch kernels) and <b>shared virtual memory</b> (host and device can share pointers). In 3.0 and 3.1 both are optional features: check <code>CL_DEVICE_DEVICE_ENQUEUE_CAPABILITIES</code> and <code>CL_DEVICE_SVM_CAPABILITIES</code> before relying on them. OpenCL 3.1 requires every device to report a <code>CL_DEVICE_UUID</code> (the same ID Vulkan uses) and to support <b>sub-groups</b>, the SIMD groups inside a compute unit.</p>
 </div>
 
 <div class="quiz" data-quiz="m04">

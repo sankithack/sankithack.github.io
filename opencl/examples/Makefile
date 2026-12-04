@@ -27,7 +27,8 @@ PROGRAMS = 00_devices/devices \
            05_image/image \
            06_events/events \
            07_errors/errors \
-           08_perf/perf
+           08_perf/perf \
+           09_modern/modern
 
 all: $(PROGRAMS)
 

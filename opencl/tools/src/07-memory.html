@@ -105,8 +105,8 @@ clEnqueueUnmapMemObject(queue, buf, p, 0, NULL, NULL);   /* hand it back to the 
 <p>Use profiling events (Module 12) to time each write, kernel and read separately. For simple kernels you will usually find the copies cost more than the computation, exactly as in the animation.</p>
 </div>
 <div class="callout version">
-<p class="callout-title">OpenCL 2.0 / 3.0: shared virtual memory</p>
-<p>OpenCL 2.0 added <b>SVM</b> (<code>clSVMAlloc</code>): host and device use the same pointers, and on fine-grained systems no explicit copies are needed at all. It also added a <b>generic address space</b>, so a plain pointer can point to global, local or private memory. In 3.0 both are optional; 1.2-style buffers work everywhere.</p>
+<p class="callout-title">OpenCL 2.0 / 3.x: shared virtual memory</p>
+<p>OpenCL 2.0 added <b>SVM</b> (<code>clSVMAlloc</code>): host and device use the same pointers, and on fine-grained systems no explicit copies are needed at all. It also added a <b>generic address space</b>, so a plain pointer can point to global, local or private memory. In 3.0 and 3.1 both are optional; 1.2-style buffers work everywhere. OpenCL 3.1 also un-deprecates <code>CL_DEVICE_HOST_UNIFIED_MEMORY</code>, which tells you whether the device shares physical memory with the host (an integrated GPU) and so whether mapping can avoid copies.</p>
 </div>
 
 <div class="quiz" data-quiz="m07">

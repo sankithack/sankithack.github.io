@@ -2,9 +2,9 @@
 
 An interactive, offline course that teaches OpenCL to programmers who know some C and have no GPU or graphics background.
 
-- 13 modules, from "why parallel?" to performance tuning, each ending with a quiz
-- 12 step-through animations (pipeline, NDRange, memory hierarchy, tiled matmul, reduction, ...)
-- 9 complete, tested C + OpenCL C programs in [`examples/`](examples/) (Makefile and CMake)
+- 14 modules, from "why parallel?" to performance tuning and OpenCL 3.0/3.1, each ending with a quiz
+- 13 step-through animations (pipeline, NDRange, memory hierarchy, tiled matmul, reduction, sub-groups, ...)
+- 10 complete, tested C + OpenCL C programs in [`examples/`](examples/) (Makefile and CMake)
 - Glossary with hover tooltips, an API cheat sheet, progress saved in your browser
 
 Open `index.html` directly, or visit https://sankithack.github.io/opencl/.
