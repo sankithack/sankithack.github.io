@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="../css/site.css">
 <script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
 </head>
-<body data-root="../" data-page="m10" data-mins="14">
+<body data-root="../" data-page="m10" data-mins="16">
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="layout">
 <aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
@@ -145,6 +145,36 @@ __kernel void grayscale_img(__read_only image2d_t src, __write_only image2d_t ds
 <li>Tile the box blur through <code>__local</code> memory, with a “halo” of R extra pixels around each 16×16 tile.</li>
 </ol>
 </div>
+
+<!--learn-->
+<section class="recap">
+<h2 id="key-ideas">Key ideas</h2>
+<ul>
+<li>Vector addition is the whole pipeline with the simplest possible kernel: start every new project from it.</li>
+<li>Naive matrix multiplication reads each element of A and B from global memory N times. Tiling loads each tile into <code>__local</code> memory once per group and reuses it.</li>
+<li>A tiled loop needs two barriers per tile: one after loading, one before the next load overwrites the tile.</li>
+<li>A reduction adds pairs in local memory, halving the active work-items each step, and produces one partial sum per group to finish on the host or in a second kernel.</li>
+<li>Image kernels use one work-item per pixel in a 2D NDRange and clamp coordinates at the borders.</li>
+</ul>
+</section>
+
+<section class="practice">
+<h2 id="practice">Practice</h2>
+<p class="practice-intro">Work each one out on paper or in your editor before opening the answer. Tick it off when you’ve got it.</p>
+<div class="exercise" data-ex="m10-1">
+<p class="ex-head"><span class="ex-kind">Calculate</span> <span class="ex-title">Count the global reads</span></p>
+<p>For an N × N matrix multiply with N = 1,024, how many floats does each work-item read from global memory in the naive kernel? And in the tiled kernel with 16 × 16 tiles?</p>
+<details class="ex-hint"><summary>Hint</summary><div>Naive: one row of A and one column of B. Tiled: one element of A and one of B per tile step.</div></details>
+<details class="ex-answer"><summary>Show the answer</summary><div><p>Naive: 2N = <b>2,048</b> reads per work-item. Tiled: N / 16 = 64 tile steps, each loading one element of A and one of B, so <b>128</b> reads: 16× fewer. The other values come from fast local memory.</p></div></details>
+</div>
+<div class="exercise" data-ex="m10-2">
+<p class="ex-head"><span class="ex-kind">Calculate</span> <span class="ex-title">Size a reduction</span></p>
+<p>You reduce 1,048,576 (2<sup>20</sup>) integers with local size 256 using the tree in <code>04_reduction</code>. How many partial sums come back from the first pass, and how many barriers does each work-group execute?</p>
+<details class="ex-hint"><summary>Hint</summary><div>One barrier after loading, then one per halving step.</div></details>
+<details class="ex-answer"><summary>Show the answer</summary><div><p>2<sup>20</sup> / 256 = <b>4,096</b> partial sums. Barriers: 1 after loading local memory, plus log<sub>2</sub>(256) = 8 tree steps, so <b>9</b>.</p></div></details>
+</div>
+</section>
+<!--/learn-->
 
 <div class="quiz" data-quiz="m10">
 <h2 id="quiz">Quiz</h2>

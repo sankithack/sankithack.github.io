@@ -175,6 +175,37 @@ cd build            # on Windows: cd build\Release
 <tr><td>macOS: lots of “deprecated” warnings</td><td>Expected: add <code>-DCL_SILENCE_DEPRECATION</code>.</td></tr>
 </table></div>
 
+<!--learn-->
+<section class="recap">
+<h2 id="key-ideas">Key ideas</h2>
+<ul>
+<li>You need four pieces: a <b>driver</b> (the implementation), the <b>ICD loader</b> you link against (<code>libOpenCL</code> or <code>OpenCL.dll</code>), the <b>headers</b> (<code>CL/cl.h</code>) and a C compiler.</li>
+<li>The loader finds every installed driver at run time, which is why one program can see several platforms.</li>
+<li><code>clinfo</code> lists platforms and devices. If it shows none, a driver is missing; your code is not the problem.</li>
+<li>Define <code>CL_TARGET_OPENCL_VERSION</code> before including the header, and link with <code>-lOpenCL</code> (or <code>-framework OpenCL</code> on macOS).</li>
+</ul>
+</section>
+
+<section class="practice">
+<h2 id="practice">Practice</h2>
+<p class="practice-intro">Work each one out on paper or in your editor before opening the answer. Tick it off when you’ve got it.</p>
+<div class="exercise" data-ex="m03-1">
+<p class="ex-head"><span class="ex-kind">Diagnose</span> <span class="ex-title">Which piece is missing?</span></p>
+<p>Match each message to the missing piece:</p><pre class="ex-code">1. fatal error: CL/cl.h: No such file or directory
+2. undefined reference to `clGetPlatformIDs'
+3. the program runs and prints error -1001</pre>
+<details class="ex-hint"><summary>Hint</summary><div>Compile time, link time, run time.</div></details>
+<details class="ex-answer"><summary>Show the answer</summary><div><p><b>1.</b> Headers: install <code>opencl-headers</code> or add the SDK’s include folder.</p><p><b>2.</b> The loader isn’t linked: add <code>-lOpenCL</code> (and install <code>ocl-icd-opencl-dev</code> if the library is missing).</p><p><b>3.</b> <code>CL_PLATFORM_NOT_FOUND_KHR</code>: the loader works but finds no driver. Install one, such as PoCL, and check <code>clinfo -l</code>.</p></div></details>
+</div>
+<div class="exercise" data-ex="m03-2">
+<p class="ex-head"><span class="ex-kind">Write</span> <span class="ex-title">Build it by hand</span></p>
+<p>Write the one-line Linux command that compiles <code>devices.c</code> into a program called <code>devices</code>, with warnings on.</p>
+<details class="ex-hint"><summary>Hint</summary><div>The library name is <code>OpenCL</code>, and libraries go after the source file.</div></details>
+<details class="ex-answer"><summary>Show the answer</summary><div><pre class="ex-code">cc -Wall -O2 devices.c -o devices -lOpenCL</pre><p>On macOS, replace <code>-lOpenCL</code> with <code>-framework OpenCL</code>.</p></div></details>
+</div>
+</section>
+<!--/learn-->
+
 <div class="quiz" data-quiz="m03">
 <h2>Quiz</h2>
 <div class="q" data-answer="1"><p class="q-text">1. Your program compiles and links, but at run time finds zero platforms. What’s missing?</p>

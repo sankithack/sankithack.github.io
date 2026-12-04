@@ -159,6 +159,36 @@ desc: What OpenCL 3.0 and 3.1 change: optional features and how to query them, t
 <div data-code data-file="09_modern/sample_output.txt" data-lang="text" data-class="tall"></div>
 <p>Notice what happened: the device is 3.0, so the program built with <code>-cl-std=CL3.0</code> and used <code>sub_group_reduce_add</code> and <code>sub_group_shuffle</code> (the latter through the extension). It has no integer-dot-product support, so <code>dot_int8</code> used the hand-written fallback. On a 3.1 device every line of the “3.1 core features” list says <i>core</i>.</p>
 
+<!--learn-->
+<section class="recap">
+<h2 id="key-ideas">Key ideas</h2>
+<ul>
+<li>OpenCL 3.0 is OpenCL 1.2 plus optional features. Ask the host (<code>CL_DEVICE_OPENCL_C_FEATURES</code>) and test <code>__opencl_c_&lt;feature&gt;</code> macros in the kernel.</li>
+<li>Build with <code>-cl-std=CL3.0</code> (or <code>CL3.1</code>). Without it the compiler uses OpenCL C 1.x and none of the feature macros are defined.</li>
+<li>OpenCL 3.1 makes sub-groups, SPIR-V 1.0 to 1.4 and nine former extensions required.</li>
+<li>Sub-groups are the hardware’s SIMD groups. Shuffles and reductions share values between their work-items without local memory or barriers.</li>
+<li>Portable pattern: <code>#ifdef</code> the feature for the fast path, keep a 1.2 path in the <code>#else</code>, and ship one source file.</li>
+</ul>
+</section>
+
+<section class="practice">
+<h2 id="practice">Practice</h2>
+<p class="practice-intro">Work each one out on paper or in your editor before opening the answer. Tick it off when you’ve got it.</p>
+<div class="exercise" data-ex="m13-1">
+<p class="ex-head"><span class="ex-kind">Debug</span> <span class="ex-title">Why is the fast path never used?</span></p>
+<p>A 3.0 device reports <code>__opencl_c_subgroups</code>, but the kernel’s <code>#ifdef __opencl_c_subgroups</code> branch is never compiled. The host builds with:</p><pre class="ex-code">clBuildProgram(prog, 1, &amp;dev, "", NULL, NULL);</pre>
+<details class="ex-hint"><summary>Hint</summary><div>Which OpenCL C version is used when no option is given?</div></details>
+<details class="ex-answer"><summary>Show the answer</summary><div><p>With no <code>-cl-std</code> option the program is compiled as OpenCL C 1.x, where feature macros don’t exist. Pass <code>"-cl-std=CL3.0"</code> (after checking the device lists OpenCL C 3.0).</p></div></details>
+</div>
+<div class="exercise" data-ex="m13-2">
+<p class="ex-head"><span class="ex-kind">Predict</span> <span class="ex-title">Predict the shuffle</span></p>
+<p>A sub-group of 8 work-items holds <code>x</code> = 3, 1, 4, 1, 5, 9, 2, 6 in lanes 0 to 7. What does lane 7 get from <code>sub_group_shuffle(x, (lane + 1) % 8)</code>? What does every lane get from <code>sub_group_reduce_add(x)</code>?</p>
+<details class="ex-hint"><summary>Hint</summary><div>The shuffle wraps around inside the sub-group.</div></details>
+<details class="ex-answer"><summary>Show the answer</summary><div><p>Lane 7 reads lane (7 + 1) % 8 = 0, so it gets <b>3</b>. The reduction gives every lane the sum, <b>31</b>.</p></div></details>
+</div>
+</section>
+<!--/learn-->
+
 <div class="quiz" data-quiz="m13">
 <h2>Quiz</h2>
 <div class="q" data-answer="1"><p class="q-text">1. Your kernel uses <code>sub_group_reduce_add</code>, and the device is OpenCL 3.0. What must be true?</p>

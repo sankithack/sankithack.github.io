@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="../css/site.css">
 <script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
 </head>
-<body data-root="../" data-page="m08" data-mins="11">
+<body data-root="../" data-page="m08" data-mins="13">
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="layout">
 <aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
@@ -171,6 +171,46 @@ if (get_global_id(0) == 0)
 <p class="callout-title">OpenCL 2.x / 3.x kernel languages</p>
 <p>OpenCL C 2.0 added a generic address space, C11-style atomics and pipes. Since 2021 the <b>C++ for OpenCL</b> language (built on C++17) is supported by the Clang compiler and compiled to SPIR-V, giving templates and classes in kernels. Everything in this module is valid OpenCL C 1.2, 2.0, 3.0 and 3.1. OpenCL C 3.1 (<code>-cl-std=CL3.1</code>) adds sub-group shuffles and rotates, 8-bit integer <code>dot()</code>, bit-field functions, and <code>%zu</code> in <code>printf</code>; see <a href="13-modern.html">Module 13</a>.</p>
 </div>
+
+<!--learn-->
+<section class="recap">
+<h2 id="key-ideas">Key ideas</h2>
+<ul>
+<li>A kernel is <code>__kernel void name(…)</code>. It returns nothing; results go to memory.</li>
+<li>Every pointer argument needs an address space: <code>__global</code>, <code>__constant</code> or <code>__local</code>.</li>
+<li><code>size_t</code>, <code>bool</code> and <code>half</code> can’t be kernel arguments. Match the host side with <code>cl_int</code>, <code>cl_float</code> and friends.</li>
+<li>Write float literals with <code>f</code> (<code>0.5f</code>), or you get slow or unsupported <code>double</code> math.</li>
+<li>Vector types such as <code>float4</code> and <code>uchar4</code> hold several values; convert between them with <code>convert_&lt;type&gt;()</code>, adding <code>_sat</code> to clamp.</li>
+</ul>
+</section>
+
+<section class="practice">
+<h2 id="practice">Practice</h2>
+<p class="practice-intro">Work each one out on paper or in your editor before opening the answer. Tick it off when you’ve got it.</p>
+<div class="exercise" data-ex="m08-1">
+<p class="ex-head"><span class="ex-kind">Debug</span> <span class="ex-title">Find three bugs</span></p>
+<pre class="ex-code">__kernel void scale(float *data, size_t n, float k)
+{
+    uint i = get_global_id(0);
+    if (i &lt; n) data[i] = data[i] * k * 0.5;
+}</pre>
+<details class="ex-hint"><summary>Hint</summary><div>One is about the pointer, one about an argument type, one about a number.</div></details>
+<details class="ex-answer"><summary>Show the answer</summary><div><ol><li><code>float *data</code> needs an address space: <code>__global float *data</code>.</li><li><code>size_t</code> is not allowed as a kernel argument: use <code>uint n</code> (and <code>cl_uint</code> on the host).</li><li><code>0.5</code> is a <code>double</code>: write <code>0.5f</code>.</li></ol></div></details>
+</div>
+<div class="exercise" data-ex="m08-2">
+<p class="ex-head"><span class="ex-kind">Write</span> <span class="ex-title">Write a grayscale kernel</span></p>
+<p>Each pixel is a <code>uchar4</code> (R, G, B, A). Write a kernel that writes one <code>uchar</code> per pixel: 0.299 R + 0.587 G + 0.114 B, for <code>n</code> pixels.</p>
+<details class="ex-hint"><summary>Hint</summary><div>Convert to <code>float4</code>, do the math, then convert back with saturation.</div></details>
+<details class="ex-answer"><summary>Show the answer</summary><div><pre class="ex-code">__kernel void gray(__global const uchar4 *in, __global uchar *out, uint n)
+{
+    uint i = get_global_id(0);
+    if (i &gt;= n) return;
+    float4 p = convert_float4(in[i]);
+    out[i] = convert_uchar_sat(0.299f * p.x + 0.587f * p.y + 0.114f * p.z);
+}</pre><p>Compare with the <code>grayscale</code> kernel in <code>05_image</code>, which does the same on a 2D image.</p></div></details>
+</div>
+</section>
+<!--/learn-->
 
 <div class="quiz" data-quiz="m08">
 <h2 id="quiz">Quiz</h2>

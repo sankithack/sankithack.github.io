@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="../css/site.css">
 <script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
 </head>
-<body data-root="../" data-page="m09" data-mins="10">
+<body data-root="../" data-page="m09" data-mins="12">
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="layout">
 <aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
@@ -122,6 +122,44 @@ clReleaseEvent(kernel_done);
 <div data-code data-file="06_events/events.cl"></div>
 <p>Output on our PoCL CPU device. Notice that <b>scale A</b> and <b>scale B</b> start at almost the same moment (≈40.35 ms): they overlapped.</p>
 <div data-code data-file="06_events/sample_output.txt" data-lang="text" data-class="short"></div>
+
+<!--learn-->
+<section class="recap">
+<h2 id="key-ideas">Key ideas</h2>
+<ul>
+<li>A <b>race condition</b> is a result that depends on which work-item happens to run first.</li>
+<li><code>barrier(CLK_LOCAL_MEM_FENCE)</code> makes every work-item in the group wait, and makes local writes visible to the group. Every work-item must reach the same barrier, so never put one inside a branch only some take.</li>
+<li>There is no barrier across work-groups. To synchronize all of them, end the kernel and launch another.</li>
+<li>Atomics such as <code>atomic_add</code> and <code>atomic_inc</code> make a read-modify-write indivisible. They get slow when many work-items hit the same address.</li>
+<li>On the host, an in-order queue runs commands in order; blocking calls and <code>clFinish</code> wait; events express dependencies, and out-of-order queues need them.</li>
+</ul>
+</section>
+
+<section class="practice">
+<h2 id="practice">Practice</h2>
+<p class="practice-intro">Work each one out on paper or in your editor before opening the answer. Tick it off when you’ve got it.</p>
+<div class="exercise" data-ex="m09-1">
+<p class="ex-head"><span class="ex-kind">Predict</span> <span class="ex-title">Predict the count</span></p>
+<pre class="ex-code">__kernel void count_all(__global int *count)
+{
+    count[0] = count[0] + 1;
+}</pre><p>It runs with 1,024 work-items and <code>count[0]</code> starts at 0. What can the final value be? How do you fix it?</p>
+<details class="ex-hint"><summary>Hint</summary><div>Two work-items can read the same old value.</div></details>
+<details class="ex-answer"><summary>Show the answer</summary><div><p>Anything from <b>1 to 1,024</b>, and usually far less than 1,024: increments that read the same old value overwrite each other. Use an atomic:</p><pre class="ex-code">atomic_inc(&amp;count[0]);</pre></div></details>
+</div>
+<div class="exercise" data-ex="m09-2">
+<p class="ex-head"><span class="ex-kind">Debug</span> <span class="ex-title">Spot the hang</span></p>
+<pre class="ex-code">for (uint stride = get_local_size(0) / 2; stride &gt; 0; stride /= 2) {
+    if (lid &lt; stride) {
+        scratch[lid] += scratch[lid + stride];
+        barrier(CLK_LOCAL_MEM_FENCE);
+    }
+}</pre>
+<details class="ex-hint"><summary>Hint</summary><div>Which work-items reach the barrier?</div></details>
+<details class="ex-answer"><summary>Show the answer</summary><div><p>Only work-items with <code>lid &lt; stride</code> reach the barrier, so the rest never arrive: undefined behaviour, which often hangs. Move the barrier after the <code>if</code>, inside the loop, so every work-item reaches it.</p></div></details>
+</div>
+</section>
+<!--/learn-->
 
 <div class="quiz" data-quiz="m09">
 <h2 id="quiz">Quiz</h2>

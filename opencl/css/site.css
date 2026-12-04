@@ -497,3 +497,27 @@ h2:hover .anchor, h3:hover .anchor, .anchor:focus-visible { opacity: 1; }
   .layout { display: block; }
   .code pre { max-height: none; }
 }
+
+/* ---------- Key ideas, practice, review ---------- */
+.recap { border-left: 3px solid var(--signal); padding: 2px 0 2px 20px; margin: 2.4em 0 0; }
+.recap h2 { border: 0; margin: 0 0 6px; padding: 0; font-size: 1.3rem; }
+.recap ul { max-width: var(--measure); margin: 0; }
+.practice-intro { max-width: var(--measure); color: var(--muted); }
+.practice-count { font-family: var(--sans); color: var(--accent); font-weight: 600; margin: -.4em 0 .8em; }
+.exercise { border: 1px solid var(--border); border-radius: 6px; background: var(--surface); padding: 12px 18px 12px; margin: 14px 0; }
+.exercise.done { border-left: 3px solid var(--accent); }
+.ex-head { font-family: var(--sans); margin: 0 0 6px; }
+.ex-kind { color: var(--signal-ink); font-weight: 600; margin-right: 6px; }
+.ex-title { font-weight: 600; font-size: 1.12rem; }
+.ex-code { font: 13px/1.55 var(--mono); background: var(--code-bg); border: 1px solid var(--border); border-radius: 4px; padding: 8px 12px; overflow-x: auto; white-space: pre; }
+.exercise details { margin: 6px 0; }
+.exercise summary { font-family: var(--sans); cursor: pointer; color: var(--accent); font-weight: 500; }
+.exercise details > div { padding: 6px 0 2px 14px; border-left: 2px solid var(--border); margin-top: 6px; }
+.ex-done { font-family: var(--sans); font-size: .95rem; color: var(--muted); display: inline-flex; gap: 6px; align-items: center; margin-top: 4px; cursor: pointer; }
+.ex-done input { accent-color: var(--accent); }
+.nav-badge { font: 600 .72rem var(--mono); background: var(--signal); color: #2a1d00; border-radius: 9px; padding: 0 6px; margin-left: 4px; }
+.review-bar { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; font-family: var(--sans); }
+.review-scope { border: 0; padding: 0; margin: 0; display: flex; gap: 14px; flex-wrap: wrap; }
+.review-scope legend { font-weight: 600; float: left; margin-right: 10px; padding: 0; }
+.review-stats { margin: 0; color: var(--muted); }
+.q-from { font-family: var(--sans); font-size: .92rem; margin: 0 0 2px; }

@@ -109,6 +109,48 @@ clEnqueueUnmapMemObject(queue, buf, p, 0, NULL, NULL);   /* hand it back to the 
 <p>OpenCL 2.0 added <b>SVM</b> (<code>clSVMAlloc</code>): host and device use the same pointers, and on fine-grained systems no explicit copies are needed at all. It also added a <b>generic address space</b>, so a plain pointer can point to global, local or private memory. In 3.0 and 3.1 both are optional; 1.2-style buffers work everywhere. OpenCL 3.1 also un-deprecates <code>CL_DEVICE_HOST_UNIFIED_MEMORY</code>, which tells you whether the device shares physical memory with the host (an integrated GPU) and so whether mapping can avoid copies.</p>
 </div>
 
+<!--learn-->
+<section class="recap">
+<h2 id="key-ideas">Key ideas</h2>
+<ul>
+<li><code>__global</code>: large and slow, visible to every work-item and, through buffers, to the host.</li>
+<li><code>__constant</code>: read-only and cached, at least 64 KiB. Good for small tables every work-item reads.</li>
+<li><code>__local</code>: fast on-chip memory shared by one work-group. It starts uninitialized, and you need a barrier between writing it and reading what others wrote.</li>
+<li><code>__private</code>: each work-item’s own variables, usually in registers.</li>
+<li>Host-to-device copies are much slower than device memory. Copy once and keep data on the device between kernels.</li>
+</ul>
+</section>
+
+<section class="practice">
+<h2 id="practice">Practice</h2>
+<p class="practice-intro">Work each one out on paper or in your editor before opening the answer. Tick it off when you’ve got it.</p>
+<div class="exercise" data-ex="m07-1">
+<p class="ex-head"><span class="ex-kind">Decide</span> <span class="ex-title">Which address space?</span></p>
+<p>Pick the best address space for each:</p><ol><li>The 9 weights of a 3×3 blur, the same for every pixel</li><li>A 16×16 tile of a matrix that a work-group reuses</li><li>A loop counter</li><li>The output image</li></ol>
+<details class="ex-hint"><summary>Hint</summary><div>Who reads it, who writes it, and how big is it?</div></details>
+<details class="ex-answer"><summary>Show the answer</summary><div><ol><li><code>__constant</code>: small, read-only, read by everyone.</li><li><code>__local</code>: shared by and reused within one work-group.</li><li>Private: a plain local variable.</li><li><code>__global</code>: large, and the host has to read it back.</li></ol></div></details>
+</div>
+<div class="exercise" data-ex="m07-2">
+<p class="ex-head"><span class="ex-kind">Debug</span> <span class="ex-title">Spot the bug</span></p>
+<pre class="ex-code">__kernel void shift(__global const float *in, __global float *out)
+{
+    __local float tile[64];
+    size_t lid = get_local_id(0), gid = get_global_id(0);
+    tile[lid] = in[gid];
+    out[gid] = tile[(lid + 1) % 64];
+}</pre><p>It runs with local size 64. Why are some results wrong?</p>
+<details class="ex-hint"><summary>Hint</summary><div>Work-item 5 reads what work-item 6 wrote.</div></details>
+<details class="ex-answer"><summary>Show the answer</summary><div><p>Nothing guarantees work-item <code>lid + 1</code> has written its value before work-item <code>lid</code> reads it. Add <code>barrier(CLK_LOCAL_MEM_FENCE);</code> between the write and the read.</p></div></details>
+</div>
+<div class="exercise" data-ex="m07-3">
+<p class="ex-head"><span class="ex-kind">Write</span> <span class="ex-title">Size local memory from the host</span></p>
+<p>The kernel’s third argument is <code>__local float *scratch</code>. Write the host call that gives it room for 256 floats.</p>
+<details class="ex-hint"><summary>Hint</summary><div>Local arguments have a size but no value.</div></details>
+<details class="ex-answer"><summary>Show the answer</summary><div><pre class="ex-code">clSetKernelArg(kernel, 2, 256 * sizeof(cl_float), NULL);</pre><p>A size with a <code>NULL</code> value tells OpenCL to allocate that much local memory for each work-group.</p></div></details>
+</div>
+</section>
+<!--/learn-->
+
 <div class="quiz" data-quiz="m07">
 <h2>Quiz</h2>
 <div class="q" data-answer="2"><p class="q-text">1. Which memory is shared by the work-items of one work-group, and only them?</p>

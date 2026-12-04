@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="../css/site.css">
 <script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
 </head>
-<body data-root="../" data-page="m04" data-mins="8">
+<body data-root="../" data-page="m04" data-mins="9">
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="layout">
 <aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
@@ -134,6 +134,39 @@
 <p class="callout-title">OpenCL 2.x / 3.0 / 3.1</p>
 <p>OpenCL 2.0 added <b>device-side enqueue</b> (a kernel can launch kernels) and <b>shared virtual memory</b> (host and device can share pointers). In 3.0 and 3.1 both are optional features: check <code>CL_DEVICE_DEVICE_ENQUEUE_CAPABILITIES</code> and <code>CL_DEVICE_SVM_CAPABILITIES</code> before relying on them. OpenCL 3.1 requires every device to report a <code>CL_DEVICE_UUID</code> (the same ID Vulkan uses) and to support <b>sub-groups</b>, the SIMD groups inside a compute unit.</p>
 </div>
+
+<!--learn-->
+<section class="recap">
+<h2 id="key-ideas">Key ideas</h2>
+<ul>
+<li><b>Host</b>: your CPU running your C program. <b>Platform</b>: one vendor’s driver. <b>Device</b>: a processor that platform can run kernels on.</li>
+<li>A device is made of <b>compute units</b> (an NVIDIA SM, an AMD CU, a CPU core), and each compute unit has <b>processing elements</b>, its lanes.</li>
+<li>A work-group runs on one compute unit; its work-items run on that unit’s processing elements.</li>
+<li>Discovery uses the same two-call pattern everywhere: ask for the count, then for the list. Then describe each device with <code>clGetDeviceInfo</code>.</li>
+</ul>
+</section>
+
+<section class="practice">
+<h2 id="practice">Practice</h2>
+<p class="practice-intro">Work each one out on paper or in your editor before opening the answer. Tick it off when you’ve got it.</p>
+<div class="exercise" data-ex="m04-1">
+<p class="ex-head"><span class="ex-kind">Interpret</span> <span class="ex-title">Read a clinfo summary</span></p>
+<pre class="ex-code">Platform #0: NVIDIA CUDA
+  Device #0: NVIDIA GeForce RTX 3060   (28 compute units)
+Platform #1: Portable Computing Language
+  Device #0: cpu-x86-64 AMD Ryzen 7   (16 compute units)</pre><p>How many platforms and devices are there? What is a compute unit on each device?</p>
+<details class="ex-hint"><summary>Hint</summary><div>One platform per installed driver.</div></details>
+<details class="ex-answer"><summary>Show the answer</summary><div><p><b>2 platforms</b> (two drivers) and <b>2 devices</b>. On the GPU a compute unit is a streaming multiprocessor (SM). On the CPU, PoCL counts each hardware thread as a compute unit (8 cores × 2 threads = 16).</p></div></details>
+</div>
+<div class="exercise" data-ex="m04-2">
+<p class="ex-head"><span class="ex-kind">Write</span> <span class="ex-title">Count the GPUs</span></p>
+<p>Given a platform <code>p</code>, write the call that stores the number of GPU devices in <code>cl_uint n</code> without fetching the devices.</p>
+<details class="ex-hint"><summary>Hint</summary><div>Pass 0 entries and a NULL list.</div></details>
+<details class="ex-answer"><summary>Show the answer</summary><div><pre class="ex-code">cl_uint n = 0;
+cl_int err = clGetDeviceIDs(p, CL_DEVICE_TYPE_GPU, 0, NULL, &amp;n);</pre><p>If the platform has no GPU, <code>err</code> is <code>CL_DEVICE_NOT_FOUND</code> (−1), which is not a crash: try <code>CL_DEVICE_TYPE_ALL</code> next.</p></div></details>
+</div>
+</section>
+<!--/learn-->
 
 <div class="quiz" data-quiz="m04">
 <h2 id="quiz">Quiz</h2>

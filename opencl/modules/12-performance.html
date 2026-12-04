@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="../css/site.css">
 <script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
 </head>
-<body data-root="../" data-page="m12" data-mins="11">
+<body data-root="../" data-page="m12" data-mins="12">
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="layout">
 <aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
@@ -125,6 +125,39 @@ printf("this kernel: up to %zu work-items per group, best in multiples of %zu\n"
 <p>Output on our test machine (PoCL on a 4-core Arm CPU):</p>
 <div data-code data-file="08_perf/sample_output.txt" data-lang="text" data-class="short"></div>
 <p>Even on a CPU, the strided copy is <b>10× slower</b> and a work-group size of 1 is <b>9× slower</b>. Divergence costs only 10% here because a CPU device has narrow SIMD lanes and can turn small branches into selects. On a GPU expect divergence to cost close to 2× for this kernel. Run it on your own hardware: the point is to see the numbers, not to memorize ours.</p>
+
+<!--learn-->
+<section class="recap">
+<h2 id="key-ideas">Key ideas</h2>
+<ul>
+<li>Measure first: create the queue with profiling enabled and read <code>CL_PROFILING_COMMAND_START</code> and <code>_END</code> from the kernel’s event (in nanoseconds).</li>
+<li>Most simple kernels are memory-bound. Compare the bytes they move per second with the device’s bandwidth.</li>
+<li>Coalescing: neighbouring work-items should read neighbouring addresses (<code>in[gid]</code>, not <code>in[gid * stride]</code>).</li>
+<li>Choose a local size that is a multiple of the SIMD width (32 or 64) with enough groups to fill every compute unit, or pass <code>NULL</code> and let the driver choose.</li>
+<li>Divergence: when lanes of one SIMD group take different branches, the hardware runs both paths.</li>
+</ul>
+</section>
+
+<section class="practice">
+<h2 id="practice">Practice</h2>
+<p class="practice-intro">Work each one out on paper or in your editor before opening the answer. Tick it off when you’ve got it.</p>
+<div class="exercise" data-ex="m12-1">
+<p class="ex-head"><span class="ex-kind">Decide</span> <span class="ex-title">Coalesced or not?</span></p>
+<p>Which of these reads let neighbouring work-items touch neighbouring addresses? (<code>gid</code> is the global ID, <code>lid</code> the local ID, N = 1,024.)</p><pre class="ex-code">(a) a[gid]
+(b) a[gid * 32]
+(c) a[gid + 1]
+(d) a[lid * N + get_group_id(0)]</pre>
+<details class="ex-hint"><summary>Hint</summary><div>Write out the addresses for gid 0, 1, 2.</div></details>
+<details class="ex-answer"><summary>Show the answer</summary><div><p><b>(a)</b> and <b>(c)</b> are coalesced: consecutive work-items read consecutive floats. <b>(b)</b> jumps 32 floats between neighbours, and <b>(d)</b> jumps a whole row (it reads a column), so each work-item needs its own memory transaction.</p></div></details>
+</div>
+<div class="exercise" data-ex="m12-2">
+<p class="ex-head"><span class="ex-kind">Calculate</span> <span class="ex-title">Effective bandwidth</span></p>
+<p>A kernel reads two float arrays and writes one, each 16,777,216 elements, in 2.0 ms. What bandwidth does it achieve? The GPU’s peak is 448 GB/s: is the kernel limited by memory?</p>
+<details class="ex-hint"><summary>Hint</summary><div>Bytes moved = 3 arrays × elements × 4 bytes.</div></details>
+<details class="ex-answer"><summary>Show the answer</summary><div><p>3 × 16,777,216 × 4 = 201,326,592 bytes in 0.002 s ≈ <b>101 GB/s</b>, about 22% of peak. It does almost no arithmetic, so it is memory-bound, but far from the limit: check that the access pattern is coalesced and the launch is big enough.</p></div></details>
+</div>
+</section>
+<!--/learn-->
 
 <div class="quiz" data-quiz="m12">
 <h2 id="quiz">Quiz</h2>

@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="../css/site.css">
 <script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
 </head>
-<body data-root="../" data-page="m05" data-mins="12">
+<body data-root="../" data-page="m05" data-mins="14">
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="layout">
 <aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
@@ -181,6 +181,38 @@ clang -std=c99 -O2 -DCL_SILENCE_DEPRECATION vector_add.c -o vector_add -framewor
 <p class="callout-title">Experiment</p>
 <p>Break things on purpose to learn the error codes: misspell <code>"vector_add"</code> in <code>clCreateKernel</code> (you’ll get <code>-46</code>), delete a semicolon in the <code>.cl</code> file (the build log appears), or set argument 3 with <code>sizeof(size_t)</code> (<code>-51</code>).</p>
 </div>
+
+<!--learn-->
+<section class="recap">
+<h2 id="key-ideas">Key ideas</h2>
+<ul>
+<li>Every program follows the same path: platform, device, context, queue, buffers, program, build, kernel, arguments, write, run, read, release.</li>
+<li>The <b>context</b> owns all the objects; the <b>command queue</b> is how you send work to one device.</li>
+<li>Kernels are compiled at run time by <code>clBuildProgram</code>. When it fails, print the build log.</li>
+<li><code>clEnqueue…</code> calls return straight away. A blocking read (<code>CL_TRUE</code>) or <code>clFinish</code> is what waits for the results.</li>
+<li>Release every object you create, in reverse order.</li>
+</ul>
+</section>
+
+<section class="practice">
+<h2 id="practice">Practice</h2>
+<p class="practice-intro">Work each one out on paper or in your editor before opening the answer. Tick it off when you’ve got it.</p>
+<div class="exercise" data-ex="m05-1">
+<p class="ex-head"><span class="ex-kind">Sequence</span> <span class="ex-title">Put them in order</span></p>
+<p>Order these calls as they appear in a program:</p><p><code>clSetKernelArg</code>, <code>clCreateContext</code>, <code>clBuildProgram</code>, <code>clEnqueueReadBuffer</code>, <code>clCreateBuffer</code>, <code>clEnqueueNDRangeKernel</code></p>
+<details class="ex-hint"><summary>Hint</summary><div>You can’t create anything until the object that owns it exists.</div></details>
+<details class="ex-answer"><summary>Show the answer</summary><div><ol><li><code>clCreateContext</code></li><li><code>clCreateBuffer</code></li><li><code>clBuildProgram</code></li><li><code>clSetKernelArg</code></li><li><code>clEnqueueNDRangeKernel</code></li><li><code>clEnqueueReadBuffer</code></li></ol><p>Buffers and the program both only need the context, so steps 2 and 3 can swap. Arguments need both the kernel and the buffers.</p></div></details>
+</div>
+<div class="exercise" data-ex="m05-2">
+<p class="ex-head"><span class="ex-kind">Debug</span> <span class="ex-title">Spot the bug</span></p>
+<pre class="ex-code">clEnqueueNDRangeKernel(q, k, 1, NULL, &amp;global, NULL, 0, NULL, NULL);
+clEnqueueReadBuffer(q, buf_c, CL_FALSE, 0, bytes, c, 0, NULL, NULL);
+printf("c[0] = %f\n", c[0]);</pre>
+<details class="ex-hint"><summary>Hint</summary><div>Look at the third argument of the read.</div></details>
+<details class="ex-answer"><summary>Show the answer</summary><div><p>The read is <b>non-blocking</b> (<code>CL_FALSE</code>), so <code>printf</code> may run before <code>c</code> has been filled. Pass <code>CL_TRUE</code>, or call <code>clFinish(q)</code> before using <code>c</code>.</p></div></details>
+</div>
+</section>
+<!--/learn-->
 
 <div class="quiz" data-quiz="m05">
 <h2 id="quiz">Quiz</h2>

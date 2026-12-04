@@ -21,7 +21,8 @@
   ];
   var EXTRAS = [
     { id: 'cheatsheet', file: 'cheatsheet.html', title: 'API cheat sheet' },
-    { id: 'glossary', file: 'glossary.html', title: 'Key terms glossary' }
+    { id: 'glossary', file: 'glossary.html', title: 'Key terms glossary' },
+    { id: 'review', file: 'review.html', title: 'Review questions' }
   ];
 
   var MINS = window.PAGE_MINS || {};
@@ -51,6 +52,15 @@
   progress.done = progress.done || {};
   progress.quiz = progress.quiz || {};
   progress.visited = progress.visited || {};
+  progress.qs = progress.qs || {};      // per question: { ok: last answer right?, t: when }
+  progress.ex = progress.ex || {};      // practice exercises ticked off
+  function missedCount() { return Object.keys(progress.qs).filter(function (k) { return progress.qs[k].ok === false; }).length; }
+  function recordAnswer(key, ok) {
+    var r = progress.qs[key] || { n: 0 };
+    r.ok = ok; r.t = Date.now(); r.n = (r.n || 0) + 1;
+    progress.qs[key] = r;
+    save(progress);
+  }
 
   /* ---------- theme ---------- */
   function applyTheme(t) {
@@ -99,8 +109,10 @@
     h += '</ol><div class="nav-group">Reference</div><ul class="nav-list">';
     EXTRAS.forEach(function (x) {
       var cur = x.id === PAGE ? ' aria-current="page"' : '';
+      var miss = x.id === 'review' ? missedCount() : 0;
       h += '<li><a href="' + ROOT + x.file + '"' + cur + '><span class="nav-num" aria-hidden="true">' +
-           (x.id === 'cheatsheet' ? '⚡' : 'Aa') + '</span><span>' + x.title + '</span></a></li>';
+           (x.id === 'cheatsheet' ? '⚡' : x.id === 'review' ? '?' : 'Aa') + '</span><span>' + x.title +
+           (miss ? ' <span class="nav-badge" title="Questions to review">' + miss + '<span class="sr-only"> to review</span></span>' : '') + '</span></a></li>';
     });
     h += '<li><a href="' + ROOT + 'examples/README.md"><span class="nav-num" aria-hidden="true">{}</span><span>Example code (examples/)</span></a></li>';
     h += '</ul></nav>';
@@ -168,7 +180,10 @@
       btn.textContent = d ? '✓ Completed (click to undo)' : 'Mark this module complete';
       btn.setAttribute('aria-pressed', d ? 'true' : 'false');
       var q = progress.quiz[PAGE];
-      status.textContent = q ? 'Best quiz score: ' + q.best + ' / ' + q.total : 'Take the quiz above to check your understanding.';
+      var exs = document.querySelectorAll('.exercise[data-ex]');
+      var exDone = Array.prototype.filter.call(exs, function (e) { return progress.ex[e.getAttribute('data-ex')]; }).length;
+      status.textContent = (q ? 'Best quiz score: ' + q.best + ' / ' + q.total + '.' : 'Take the quiz above to check your understanding.') +
+        (exs.length ? ' Practice: ' + exDone + ' of ' + exs.length + ' done.' : '');
     }
     btn.addEventListener('click', function () {
       if (progress.done[PAGE]) delete progress.done[PAGE]; else progress.done[PAGE] = true;
@@ -178,6 +193,7 @@
       bindThemeButtons();
     });
     refresh();
+    document.addEventListener('practicechange', refresh);
     row.appendChild(btn);
     row.appendChild(status);
     end.appendChild(row);
@@ -385,6 +401,7 @@
               verdict.textContent = (c === answer ? '✓ Correct. ' : '✗ Not quite. ');
             }
             q.setAttribute('data-picked', String(c));
+            if (/^m\d\d$/.test(id)) recordAnswer(id + '-' + n, c === answer);
             updateScore();
           });
         });
@@ -746,6 +763,155 @@
     });
   }
 
+  /* ---------- practice exercises: tick off what you've done ---------- */
+  function initPractice() {
+    var exs = document.querySelectorAll('.exercise[data-ex]');
+    if (!exs.length) return;
+    var count = el('p', { 'class': 'practice-count', 'aria-live': 'polite' });
+    var intro = document.querySelector('.practice-intro');
+    if (intro) intro.parentNode.insertBefore(count, intro.nextSibling);
+    function update() {
+      var d = 0;
+      Array.prototype.forEach.call(exs, function (e) {
+        var on = !!progress.ex[e.getAttribute('data-ex')];
+        e.classList.toggle('done', on);
+        if (on) d++;
+      });
+      count.textContent = d + ' of ' + exs.length + ' done';
+      document.dispatchEvent(new CustomEvent('practicechange'));
+    }
+    Array.prototype.forEach.call(exs, function (e) {
+      var key = e.getAttribute('data-ex');
+      var lab = el('label', { 'class': 'ex-done' });
+      var box = el('input', { type: 'checkbox' });
+      box.checked = !!progress.ex[key];
+      lab.appendChild(box);
+      lab.appendChild(document.createTextNode(' I’ve done this one'));
+      box.addEventListener('change', function () {
+        if (box.checked) progress.ex[key] = true; else delete progress.ex[key];
+        save(progress);
+        update();
+      });
+      e.appendChild(lab);
+    });
+    update();
+  }
+
+  /* ---------- review page: interleaved retrieval practice ---------- */
+  function shuffle(a) {
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  function initReview() {
+    var app = document.getElementById('review-app');
+    var BANK = window.QUIZ_BANK || [];
+    if (!app || !BANK.length) return;
+    var SET = 6;
+    var mods = {};
+    MODULES.forEach(function (m, i) { mods[m.id] = { num: i + 1, m: m }; });
+    var anyVisited = MODULES.some(function (m) { return progress.visited[m.id] && m.id !== PAGE; });
+    var scope = anyVisited ? 'visited' : 'all';
+
+    function key(q) { return q.m + '-' + q.n; }
+    function pickSet() {
+      var pool = BANK.filter(function (q) { return scope === 'all' || progress.visited[q.m] || progress.done[q.m]; });
+      if (!pool.length) pool = BANK.slice();
+      var missed = [], fresh = [], known = [];
+      shuffle(pool.slice()).forEach(function (q) {
+        var r = progress.qs[key(q)];
+        if (r && r.ok === false) missed.push(q); else if (!r) fresh.push(q); else known.push(q);
+      });
+      known.sort(function (a, b) { return progress.qs[key(a)].t - progress.qs[key(b)].t; });  // longest ago first
+      // interleave: avoid two questions from the same module in a row where possible
+      var chosen = missed.concat(fresh, known).slice(0, SET), out = [];
+      while (chosen.length) {
+        var k = 0;
+        while (k < chosen.length && out.length && chosen[k].m === out[out.length - 1].m) k++;
+        out.push(chosen.splice(k < chosen.length ? k : 0, 1)[0]);
+      }
+      return { set: out, pool: pool.length, missed: missed.length };
+    }
+
+    function render() {
+      var pick = pickSet();
+      var visitedN = MODULES.filter(function (m) { return progress.visited[m.id] || progress.done[m.id]; }).length;
+      var h = '<div class="review-bar"><fieldset class="review-scope"><legend>Questions from</legend>' +
+        '<label><input type="radio" name="scope" value="visited"' + (scope === 'visited' ? ' checked' : '') + (visitedN ? '' : ' disabled') + '> Modules you’ve opened (' + visitedN + ')</label>' +
+        '<label><input type="radio" name="scope" value="all"' + (scope === 'all' ? ' checked' : '') + '> All 14 modules</label></fieldset>' +
+        '<p class="review-stats">' + pick.pool + ' questions in the pool, ' +
+        (pick.missed ? '<b>' + pick.missed + ' you missed last time</b>' : 'none waiting from a wrong answer') + '.</p></div>';
+      h += '<div class="quiz review-set"><h2 class="sr-only">This set</h2>';
+      pick.set.forEach(function (q, i) {
+        var order = shuffle(q.c.map(function (_, j) { return j; }));
+        var info = mods[q.m];
+        h += '<div class="q" data-k="' + key(q) + '" data-answer="' + order.indexOf(q.a) + '">' +
+          '<p class="q-from"><a href="' + q.u + '#quiz">Module ' + info.num + ': ' + info.m.title + '</a></p>' +
+          '<p class="q-text">' + (i + 1) + '. ' + q.q + '</p><div class="choices" role="radiogroup" aria-label="Question ' + (i + 1) + '">' +
+          order.map(function (j, c) {
+            return '<label class="choice"><input type="radio" name="rv' + i + '" value="' + c + '"><span>' + q.c[j] + '</span></label>';
+          }).join('') + '</div><div class="why" aria-live="polite">' + q.w + '</div></div>';
+      });
+      h += '<div class="quiz-actions"><div class="score" aria-live="polite"></div>' +
+        '<button class="btn primary" type="button" id="review-next">New set</button></div></div>';
+      app.innerHTML = h;
+
+      var qs = app.querySelectorAll('.q'), score = app.querySelector('.score');
+      function updateScore() {
+        var a = 0, r = 0, wrongMods = {};
+        Array.prototype.forEach.call(qs, function (q) {
+          var p = q.getAttribute('data-picked');
+          if (p == null) return;
+          a++;
+          if (p === q.getAttribute('data-answer')) r++; else wrongMods[q.getAttribute('data-k').split('-')[0]] = 1;
+        });
+        if (a < qs.length) { score.textContent = a ? r + ' of ' + a + ' right so far' : 'Pick an answer to see the explanation.'; return; }
+        var w = Object.keys(wrongMods);
+        score.innerHTML = r + ' of ' + qs.length + ' right.' + (w.length ? ' Worth a second look: ' + w.map(function (id) {
+          return '<a href="modules/' + mods[id].m.file + '#key-ideas">module ' + mods[id].num + '</a>';
+        }).join(', ') + '.' : ' Well remembered.');
+        buildSidebar(); bindThemeButtons();
+        drawTable();
+      }
+      Array.prototype.forEach.call(qs, function (q) {
+        var ans = q.getAttribute('data-answer'), labs = q.querySelectorAll('.choice');
+        Array.prototype.forEach.call(q.querySelectorAll('input'), function (inp, c) {
+          inp.addEventListener('change', function () {
+            if (q.hasAttribute('data-picked')) { inp.checked = false; q.querySelectorAll('input')[+q.getAttribute('data-picked')].checked = true; return; }
+            var ok = String(c) === ans;
+            q.setAttribute('data-picked', String(c));
+            q.classList.add('answered');
+            labs[c].classList.add(ok ? 'correct' : 'wrong');
+            labs[+ans].classList.add('correct');
+            var why = q.querySelector('.why');
+            why.insertBefore(el('strong', { 'class': 'verdict' }, ok ? '✓ Correct. ' : '✗ Not quite. '), why.firstChild);
+            recordAnswer(q.getAttribute('data-k'), ok);
+            updateScore();
+          });
+        });
+      });
+      updateScore();
+      app.querySelector('#review-next').addEventListener('click', function () { render(); app.scrollIntoView(); var f = app.querySelector('input[type=radio]:not([disabled])'); if (f) f.focus(); });
+      Array.prototype.forEach.call(app.querySelectorAll('input[name=scope]'), function (r) {
+        r.addEventListener('change', function () { scope = r.value; render(); });
+      });
+    }
+
+    function drawTable() {
+      var t = document.getElementById('review-table');
+      if (!t) return;
+      var h = '<tr><th>Module</th><th>Best quiz score</th><th>Missed, to review</th></tr>';
+      MODULES.forEach(function (m, i) {
+        var qz = progress.quiz[m.id];
+        var miss = BANK.filter(function (q) { return q.m === m.id && progress.qs[key(q)] && progress.qs[key(q)].ok === false; }).length;
+        h += '<tr><td><a href="modules/' + m.file + '">' + (i + 1) + '. ' + m.title + '</a></td><td>' +
+          (qz ? qz.best + ' / ' + qz.total : '<span class="muted">not taken</span>') + '</td><td>' + (miss || '<span class="muted">0</span>') + '</td></tr>';
+      });
+      t.innerHTML = h;
+    }
+    render();
+    drawTable();
+  }
+
   window.OCLZ = { MODULES: MODULES, el: el, root: ROOT, page: PAGE };
 
   function init() {
@@ -760,6 +926,8 @@
     initQuizzes();
     initTerms();
     initGlossaryPage();
+    initPractice();
+    initReview();
     addReadTime();
     var heads = contentHeadings();
     addAnchors(heads);

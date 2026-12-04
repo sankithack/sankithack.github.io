@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="../css/site.css">
 <script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
 </head>
-<body data-root="../" data-page="m02" data-mins="10">
+<body data-root="../" data-page="m02" data-mins="12">
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="layout">
 <aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
@@ -152,6 +152,35 @@ q.parallel_for(sycl::range<1>(n), [=](sycl::id<1> i) {
 </ul>
 <p>You can list the OpenCL platforms and devices on your machine with the first example program, <code>devices.c</code>, after the setup in Module 3. Here is what it printed on our test machine, which uses PoCL on an Arm CPU:</p>
 <div data-code data-file="00_devices/sample_output.txt" data-lang="text" data-class="short"></div>
+
+<!--learn-->
+<section class="recap">
+<h2 id="key-ideas">Key ideas</h2>
+<ul>
+<li>OpenCL has two halves: the <b>host API</b>, C functions your program calls, and <b>OpenCL C</b>, the language kernels are written in.</li>
+<li>It is an open standard from the Khronos Group. Vendors ship the implementation as a driver, for GPUs, CPUs and other accelerators.</li>
+<li>This course targets OpenCL 1.2 because almost every device supports it. OpenCL 3.0 keeps 1.2 as the required core and makes later features optional; 3.1 makes some of them required again.</li>
+<li>CUDA is NVIDIA-only. SYCL is single-source C++ built on similar ideas. Vulkan compute is lower level and tied to the Vulkan graphics API.</li>
+</ul>
+</section>
+
+<section class="practice">
+<h2 id="practice">Practice</h2>
+<p class="practice-intro">Work each one out on paper or in your editor before opening the answer. Tick it off when you’ve got it.</p>
+<div class="exercise" data-ex="m02-1">
+<p class="ex-head"><span class="ex-kind">Sort</span> <span class="ex-title">Host or kernel?</span></p>
+<p>Which of these belong to host code, and which to kernel code?</p><p><code>clCreateBuffer</code>, <code>get_global_id</code>, <code>clEnqueueNDRangeKernel</code>, <code>__global float *</code>, <code>barrier</code>, <code>clGetDeviceIDs</code></p>
+<details class="ex-hint"><summary>Hint</summary><div>Host functions all start with <code>cl</code> and a capital letter.</div></details>
+<details class="ex-answer"><summary>Show the answer</summary><div><p><b>Host:</b> <code>clCreateBuffer</code>, <code>clEnqueueNDRangeKernel</code>, <code>clGetDeviceIDs</code>. These are calls into the OpenCL library from your C program.</p><p><b>Kernel:</b> <code>get_global_id</code>, <code>__global float *</code>, <code>barrier</code>. These are OpenCL C built-ins and qualifiers that only exist inside kernels.</p></div></details>
+</div>
+<div class="exercise" data-ex="m02-2">
+<p class="ex-head"><span class="ex-kind">Decide</span> <span class="ex-title">Pick a version</span></p>
+<p>You want one program to run on a laptop’s integrated GPU, a friend’s AMD card and a CPU running PoCL, without checking for optional features. Which OpenCL version should your code rely on?</p>
+<details class="ex-hint"><summary>Hint</summary><div>What does every OpenCL 3.0 device have to support?</div></details>
+<details class="ex-answer"><summary>Show the answer</summary><div><p><b>OpenCL 1.2.</b> Every 3.0 device must support the 1.2 feature set; everything newer is optional and has to be queried first. Writing to 1.2 (with <code>CL_TARGET_OPENCL_VERSION 120</code>) runs on all three.</p></div></details>
+</div>
+</section>
+<!--/learn-->
 
 <div class="quiz" data-quiz="m02">
 <h2 id="quiz">Quiz</h2>
