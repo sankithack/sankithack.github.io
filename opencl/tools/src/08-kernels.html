@@ -33,6 +33,10 @@ desc: OpenCL C syntax, qualifiers, built-in functions and vector types, with com
 <li>Kernels can call ordinary helper functions you write in the same program. Those are inlined.</li>
 </ul>
 
+<!--check--><div class="check" data-answer="0"><p class="check-q">What does a kernel return?</p>
+<ul><li>Nothing: it is <code>void</code> and writes its results to memory</li><li>An <code>int</code> status code</li><li>The output buffer</li></ul>
+<div class="why">Kernels must return <code>void</code>. Results go into buffers the host reads back.</div></div><!--/check-->
+
 <h2 id="c-diff">OpenCL C vs C99</h2>
 <div class="table-wrap"><table>
 <tr><th>Added</th><th>Removed (in OpenCL C 1.2)</th></tr>
@@ -128,6 +132,10 @@ int4   bits  = as_int4(f);                       // reinterpret the bytes, no co
 <p class="callout-title">Common mistake: default float → int rounding</p>
 <p>Plain <code>convert_uchar(f)</code> or <code>(uchar)f</code> <b>truncates</b> toward zero, and out-of-range values are undefined. For pixels you almost always want <code>convert_uchar_sat_rte</code>. With plain truncation, the pixel check in <code>image.c</code> (which rounds to nearest on the CPU) would be off by one for many pixels.</p>
 </div>
+
+<!--check--><div class="check" data-answer="0"><p class="check-q"><code>float4 v = (float4)(1.0f, 2.0f, 3.0f, 4.0f);</code> What is <code>v.z</code>?</p>
+<ul><li>3.0</li><li>2.0</li><li>4.0</li></ul>
+<div class="why">The components are <code>x</code>, <code>y</code>, <code>z</code>, <code>w</code> (or <code>s0</code> to <code>s3</code>), so <code>z</code> is the third.</div></div><!--/check-->
 
 <h2 id="example">Complete example: image kernels with vector types</h2>
 <p><code>image.cl</code> contains three real kernels. <code>grayscale</code> loads a whole RGBA pixel as one <code>uchar4</code> and converts it with <code>convert_float4</code>; <code>box_blur</code> uses <code>clamp</code> for edge handling; <code>convolve3x3</code> reads its weights from <code>__constant</code> memory. The host program is in Module 10.</p>

@@ -51,6 +51,10 @@ desc: What OpenCL is, its history and versions, where it runs, and how it compar
 <figcaption>Your program links against one small library, the <b>ICD loader</b> (Installable Client Driver). It discovers every vendor’s driver installed on the machine and forwards each call to the right one.</figcaption>
 </figure>
 
+<!--check--><div class="check" data-answer="0"><p class="check-q">When is a kernel’s OpenCL C source usually compiled?</p>
+<ul><li>At run time, by the driver, for the device you picked</li><li>Ahead of time, by your C compiler along with the host code</li><li>Never: the device interprets it line by line</li></ul>
+<div class="why">Your C compiler only builds the host program. The host passes the kernel source to the driver, which compiles it for the actual device.</div></div><!--/check-->
+
 <h2 id="history">A short history</h2>
 <div class="table-wrap"><table>
 <tr><th>Year</th><th>Version</th><th>What changed</th></tr>
@@ -78,6 +82,10 @@ desc: What OpenCL is, its history and versions, where it runs, and how it compar
 <tr><td>CPUs</td><td>Any x86 or Arm CPU via PoCL, Intel’s CPU runtime, AMD’s legacy SDK</td><td>Great for learning and debugging; uses every core plus SIMD.</td></tr>
 <tr><td>FPGAs and accelerators</td><td>Intel (Altera) FPGAs, AMD (Xilinx) FPGAs, DSPs</td><td>Kernels are compiled ahead of time into hardware circuits.</td></tr>
 </table></div>
+
+<!--check--><div class="check" data-answer="0"><p class="check-q">Can OpenCL run on an ordinary CPU?</p>
+<ul><li>Yes, with a CPU implementation such as PoCL</li><li>No, it needs a GPU</li><li>Only on macOS</li></ul>
+<div class="why">CPU implementations exist, which is how you can follow this course on any machine.</div></div><!--/check-->
 
 <h2 id="compare">OpenCL vs CUDA vs Vulkan compute vs SYCL</h2>
 <p>You will meet these names constantly. They solve the same problem: running data-parallel code on accelerators. They differ in who controls them, what hardware they run on, and how much code you have to write.</p>

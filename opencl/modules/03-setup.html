@@ -7,9 +7,12 @@
 <meta name="description" content="Install an OpenCL runtime and SDK on Linux, Windows or macOS, check your devices with clinfo, and build the examples.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b63c9'/%3E%3Ctext x='16' y='21' font-family='monospace' font-weight='700' font-size='13' fill='white' text-anchor='middle'%3ECL%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="../css/site.css">
+<link rel="manifest" href="../manifest.webmanifest">
+<meta name="theme-color" content="#1a2320">
+<link rel="apple-touch-icon" href="../icons/icon-192.png">
 <script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));var z=null;try{z=localStorage.getItem('oclz-size');}catch(e){}if(z)document.documentElement.style.setProperty('--text-scale',z);})();</script>
 </head>
-<body data-root="../" data-page="m03" data-mins="11">
+<body data-root="../" data-page="m03" data-mins="12">
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="layout">
 <aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
@@ -63,6 +66,10 @@
 <p class="callout-title">No GPU? No problem</p>
 <p><b>PoCL</b> (Portable Computing Language) is a free OpenCL implementation that runs on any x86 or Arm CPU. Every example in this course was compiled and run on PoCL while it was being written. A GPU makes things faster, but everything you learn is identical.</p>
 </div>
+
+<!--check--><div class="check" data-answer="0"><p class="check-q">Which piece finds the installed drivers when your program starts?</p>
+<ul><li>The ICD loader</li><li>The headers</li><li>The C compiler</li></ul>
+<div class="why">The loader (<code>libOpenCL</code> or <code>OpenCL.dll</code>) reads the list of installed drivers at run time and passes your calls to them.</div></div><!--/check-->
 
 <h2 id="install">Install</h2>
 <div class="tabs" data-default-os="auto">
@@ -125,6 +132,10 @@ Platform #0: Portable Computing Language
  `-- Device #0: cpu--0xd0c
 </pre>
 <p>A machine with an NVIDIA GPU and Intel graphics might show two platforms, each with one device. If <code>clinfo</code> says <b>“Number of platforms 0”</b>, no driver is installed or registered: fix that before going further.</p>
+
+<!--check--><div class="check" data-answer="0"><p class="check-q"><code>clinfo</code> lists no platforms at all. What does that tell you?</p>
+<ul><li>No OpenCL driver is installed or registered</li><li>Your own program has a bug</li><li>You need to recompile clinfo</li></ul>
+<div class="why">clinfo is just another OpenCL program. If it sees nothing, install a driver before debugging your code.</div></div><!--/check-->
 
 <h2 id="devices">Your first OpenCL program: list devices</h2>
 <p><code>devices.c</code> is a tiny <code>clinfo</code>. It uses the <b>two-call pattern</b> you’ll see all over OpenCL: call once with <code>NULL</code> to ask <em>how many</em>, allocate, then call again to fetch them. Click the lines with a ● to see what they do.</p>

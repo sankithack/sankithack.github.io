@@ -44,6 +44,10 @@ desc: Profiling with events, coalesced memory access, choosing work-group sizes 
 </ul>
 </div>
 
+<!--check--><div class="check" data-answer="0"><p class="check-q">Which queue property lets you read start and end times from a kernel’s event?</p>
+<ul><li><code>CL_QUEUE_PROFILING_ENABLE</code></li><li><code>CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE</code></li><li>None is needed</li></ul>
+<div class="why">Without it, <code>clGetEventProfilingInfo</code> returns <code>CL_PROFILING_INFO_NOT_AVAILABLE</code>.</div></div><!--/check-->
+
 <h2 id="bound">Memory-bound or compute-bound?</h2>
 <p><b>Arithmetic intensity</b> = floating-point operations ÷ bytes moved to or from global memory.</p>
 <ul>
@@ -94,6 +98,10 @@ printf("this kernel: up to %zu work-items per group, best in multiples of %zu\n"
 <li>Bounds checks like <code>if (i &lt; n)</code> diverge only in the last group, so they’re practically free.</li>
 <li>Loops with work-item-dependent trip counts diverge too: the group runs as long as its slowest member.</li>
 </ul>
+
+<!--check--><div class="check" data-answer="0"><p class="check-q">In a group of 32 lanes running together, half take the <code>if</code> and half the <code>else</code>. Roughly how long does that take?</p>
+<ul><li>The time of both branches added together</li><li>The time of the longer branch</li><li>Half the usual time</li></ul>
+<div class="why">Lanes that run in lock-step can’t split up: the hardware runs one branch with some lanes switched off, then the other.</div></div><!--/check-->
 
 <h2 id="more">More rules of thumb</h2>
 <div class="table-wrap"><table>

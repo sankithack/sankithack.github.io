@@ -7,6 +7,9 @@
 <meta name="description" content="What OpenCL 3.0 and 3.1 change: optional features and how to query them, the extensions 3.1 made mandatory, sub-groups, OpenCL C 3.1, and writing code that uses new features without breaking on old devices.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b63c9'/%3E%3Ctext x='16' y='21' font-family='monospace' font-weight='700' font-size='13' fill='white' text-anchor='middle'%3ECL%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="../css/site.css">
+<link rel="manifest" href="../manifest.webmanifest">
+<meta name="theme-color" content="#1a2320">
+<link rel="apple-touch-icon" href="../icons/icon-192.png">
 <script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));var z=null;try{z=localStorage.getItem('oclz-size');}catch(e){}if(z)document.documentElement.style.setProperty('--text-scale',z);})();</script>
 </head>
 <body data-root="../" data-page="m13" data-mins="16">
@@ -103,6 +106,10 @@
 <li>Kernels can also be loaded as <b>SPIR-V</b> (a pre-compiled, portable binary) with <code>clCreateProgramWithIL</code> when <code>CL_DEVICE_IL_VERSION</code> isn’t empty.</li>
 </ul>
 
+<!--check--><div class="check" data-answer="0"><p class="check-q">What does every OpenCL 3.0 device guarantee?</p>
+<ul><li>Everything in OpenCL 1.2</li><li>Shared virtual memory</li><li>The generic address space</li></ul>
+<div class="why">Everything after 1.2 is optional in 3.0, so query it before you rely on it.</div></div><!--/check-->
+
 <h2 id="v31">OpenCL 3.1: a higher floor</h2>
 <p>The features below had already shipped widely as extensions or optional features, so <b>OpenCL 3.1</b> (released by Khronos in May 2026) made them mandatory. A conformant 3.1 device must support:</p>
 <div class="table-wrap"><table>
@@ -146,6 +153,10 @@
 <p class="callout-title">Tip: don’t assume a sub-group size</p>
 <p>Sizes differ by device (8, 16, 32 or 64 are common) and can even differ between kernels on the same device. Read <code>get_sub_group_size()</code> in the kernel, or ask the host with <code>clGetKernelSubGroupInfo(…, CL_KERNEL_MAX_SUB_GROUP_SIZE_FOR_NDRANGE, …)</code>. And as with barriers, every work-item in a sub-group must reach a sub-group collective such as <code>sub_group_reduce_add</code>.</p>
 </div>
+
+<!--check--><div class="check" data-answer="0"><p class="check-q">Why can sub-group operations skip local memory and barriers?</p>
+<ul><li>Their work-items run together in hardware and can exchange values directly</li><li>They run on the host</li><li>They only work on one work-item</li></ul>
+<div class="why">A sub-group is the hardware’s SIMD group, so lanes can read each other’s registers.</div></div><!--/check-->
 
 <h2 id="portable">A portable pattern</h2>
 <p>Use a feature when it exists, and keep a 1.2 path for when it doesn’t. The host checks the device version and features, picks <code>-cl-std</code>, and the kernel tests macros:</p>

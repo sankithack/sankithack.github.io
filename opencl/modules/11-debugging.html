@@ -7,9 +7,12 @@
 <meta name="description" content="Reading OpenCL error codes and build logs, the mistakes everyone makes, and tools for finding bugs.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b63c9'/%3E%3Ctext x='16' y='21' font-family='monospace' font-weight='700' font-size='13' fill='white' text-anchor='middle'%3ECL%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="../css/site.css">
+<link rel="manifest" href="../manifest.webmanifest">
+<meta name="theme-color" content="#1a2320">
+<link rel="apple-touch-icon" href="../icons/icon-192.png">
 <script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));var z=null;try{z=localStorage.getItem('oclz-size');}catch(e){}if(z)document.documentElement.style.setProperty('--text-scale',z);})();</script>
 </head>
-<body data-root="../" data-page="m11" data-mins="11">
+<body data-root="../" data-page="m11" data-mins="12">
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="layout">
 <aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
@@ -67,6 +70,10 @@ matmul.c:100: clEnqueueNDRangeKernel(queue, k, 2, NULL, global, local, 0, NULL, 
 <div data-code data-file="common/clu.h"></div>
 </div></details>
 
+<!--check--><div class="check" data-answer="0"><p class="check-q">How does <code>clCreateBuffer</code> report an error?</p>
+<ul><li>Through its last argument, an <code>errcode_ret</code> pointer</li><li>Its return value is the error code</li><li>It prints a message to stderr</li></ul>
+<div class="why">Functions that create objects return the object, so the error code comes back through a pointer argument.</div></div><!--/check-->
+
 <h2 id="codes">The error codes you’ll actually see</h2>
 <div class="table-wrap"><table>
 <tr><th>Code</th><th>Name</th><th>Usual cause</th></tr>
@@ -114,6 +121,10 @@ error: <kernel source>:10:25: use of undeclared identifier 'factor'
 <p class="callout-title">Tip: compile kernels offline</p>
 <p>You don’t need a running program to find syntax errors. <code>clang -fsyntax-only -cl-std=CL1.2 -Xclang -finclude-default-header vector_add.cl</code> checks a kernel with Clang’s OpenCL front end.</p>
 </div>
+
+<!--check--><div class="check" data-answer="0"><p class="check-q">Which call gives you the compiler’s messages after a failed build?</p>
+<ul><li><code>clGetProgramBuildInfo</code> with <code>CL_PROGRAM_BUILD_LOG</code></li><li><code>clGetProgramInfo</code></li><li><code>clGetKernelInfo</code></li></ul>
+<div class="why">Ask for the log’s size first, then for the text, for the device you built for.</div></div><!--/check-->
 
 <h2 id="example">Example: six mistakes on purpose</h2>
 <p><code>errors.c</code> makes six classic mistakes, prints the error each one produces, and then does it right. Run it to see the codes on your own device.</p>

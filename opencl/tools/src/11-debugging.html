@@ -55,6 +55,10 @@ matmul.c:100: clEnqueueNDRangeKernel(queue, k, 2, NULL, global, local, 0, NULL, 
 <div data-code data-file="common/clu.h"></div>
 </div></details>
 
+<!--check--><div class="check" data-answer="0"><p class="check-q">How does <code>clCreateBuffer</code> report an error?</p>
+<ul><li>Through its last argument, an <code>errcode_ret</code> pointer</li><li>Its return value is the error code</li><li>It prints a message to stderr</li></ul>
+<div class="why">Functions that create objects return the object, so the error code comes back through a pointer argument.</div></div><!--/check-->
+
 <h2 id="codes">The error codes you’ll actually see</h2>
 <div class="table-wrap"><table>
 <tr><th>Code</th><th>Name</th><th>Usual cause</th></tr>
@@ -102,6 +106,10 @@ error: <kernel source>:10:25: use of undeclared identifier 'factor'
 <p class="callout-title">Tip: compile kernels offline</p>
 <p>You don’t need a running program to find syntax errors. <code>clang -fsyntax-only -cl-std=CL1.2 -Xclang -finclude-default-header vector_add.cl</code> checks a kernel with Clang’s OpenCL front end.</p>
 </div>
+
+<!--check--><div class="check" data-answer="0"><p class="check-q">Which call gives you the compiler’s messages after a failed build?</p>
+<ul><li><code>clGetProgramBuildInfo</code> with <code>CL_PROGRAM_BUILD_LOG</code></li><li><code>clGetProgramInfo</code></li><li><code>clGetKernelInfo</code></li></ul>
+<div class="why">Ask for the log’s size first, then for the text, for the device you built for.</div></div><!--/check-->
 
 <h2 id="example">Example: six mistakes on purpose</h2>
 <p><code>errors.c</code> makes six classic mistakes, prints the error each one produces, and then does it right. Run it to see the codes on your own device.</p>

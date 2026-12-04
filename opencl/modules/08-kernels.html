@@ -7,9 +7,12 @@
 <meta name="description" content="OpenCL C syntax, qualifiers, built-in functions and vector types, with complete kernels.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b63c9'/%3E%3Ctext x='16' y='21' font-family='monospace' font-weight='700' font-size='13' fill='white' text-anchor='middle'%3ECL%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="../css/site.css">
+<link rel="manifest" href="../manifest.webmanifest">
+<meta name="theme-color" content="#1a2320">
+<link rel="apple-touch-icon" href="../icons/icon-192.png">
 <script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));var z=null;try{z=localStorage.getItem('oclz-size');}catch(e){}if(z)document.documentElement.style.setProperty('--text-scale',z);})();</script>
 </head>
-<body data-root="../" data-page="m08" data-mins="13">
+<body data-root="../" data-page="m08" data-mins="14">
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="layout">
 <aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
@@ -43,6 +46,10 @@
 <li>The body uses <b>built-in functions</b> (<code>get_global_id</code>) to find its own element.</li>
 <li>Kernels can call ordinary helper functions you write in the same program. Those are inlined.</li>
 </ul>
+
+<!--check--><div class="check" data-answer="0"><p class="check-q">What does a kernel return?</p>
+<ul><li>Nothing: it is <code>void</code> and writes its results to memory</li><li>An <code>int</code> status code</li><li>The output buffer</li></ul>
+<div class="why">Kernels must return <code>void</code>. Results go into buffers the host reads back.</div></div><!--/check-->
 
 <h2 id="c-diff">OpenCL C vs C99</h2>
 <div class="table-wrap"><table>
@@ -139,6 +146,10 @@ int4   bits  = as_int4(f);                       // reinterpret the bytes, no co
 <p class="callout-title">Common mistake: default float → int rounding</p>
 <p>Plain <code>convert_uchar(f)</code> or <code>(uchar)f</code> <b>truncates</b> toward zero, and out-of-range values are undefined. For pixels you almost always want <code>convert_uchar_sat_rte</code>. With plain truncation, the pixel check in <code>image.c</code> (which rounds to nearest on the CPU) would be off by one for many pixels.</p>
 </div>
+
+<!--check--><div class="check" data-answer="0"><p class="check-q"><code>float4 v = (float4)(1.0f, 2.0f, 3.0f, 4.0f);</code> What is <code>v.z</code>?</p>
+<ul><li>3.0</li><li>2.0</li><li>4.0</li></ul>
+<div class="why">The components are <code>x</code>, <code>y</code>, <code>z</code>, <code>w</code> (or <code>s0</code> to <code>s3</code>), so <code>z</code> is the third.</div></div><!--/check-->
 
 <h2 id="example">Complete example: image kernels with vector types</h2>
 <p><code>image.cl</code> contains three real kernels. <code>grayscale</code> loads a whole RGBA pixel as one <code>uchar4</code> and converts it with <code>convert_float4</code>; <code>box_blur</code> uses <code>clamp</code> for edge handling; <code>convolve3x3</code> reads its weights from <code>__constant</code> memory. The host program is in Module 10.</p>

@@ -1064,6 +1064,91 @@
     });
   }
 
+  /* ---------- quick checks: one question at the end of a section ---------- */
+  function initChecks() {
+    Array.prototype.forEach.call(document.querySelectorAll('.check'), function (box, bi) {
+      var answer = parseInt(box.getAttribute('data-answer'), 10);
+      var list = box.querySelector('ul'), why = box.querySelector('.why');
+      var items = Array.prototype.slice.call(list.querySelectorAll('li'));
+      var order = shuffle(items.map(function (_, i) { return i; }));
+      var label = el('p', { 'class': 'check-label' }, 'Quick check');
+      box.insertBefore(label, box.firstChild);
+      var group = el('div', { 'class': 'check-choices', role: 'group', 'aria-label': 'Answers' });
+      var buttons = [];
+      order.forEach(function (i) {
+        var b = el('button', { type: 'button', 'class': 'check-choice' }, items[i].innerHTML);
+        b.addEventListener('click', function () {
+          var ok = i === answer;
+          buttons.forEach(function (x) { x.classList.remove('picked', 'right', 'wrong'); x.removeAttribute('aria-pressed'); });
+          b.classList.add('picked', ok ? 'right' : 'wrong');
+          b.setAttribute('aria-pressed', 'true');
+          buttons[order.indexOf(answer)].classList.add('right');
+          var v = why.querySelector('.verdict') || why.insertBefore(el('strong', { 'class': 'verdict' }), why.firstChild);
+          v.textContent = ok ? '✓ Right. ' : '✗ Not quite. ';
+          box.classList.add('answered');
+        });
+        buttons.push(b);
+        group.appendChild(b);
+      });
+      list.parentNode.replaceChild(group, list);
+      why.setAttribute('aria-live', 'polite');
+    });
+  }
+
+  /* ---------- export / import progress (review page) ---------- */
+  function initProgressFile() {
+    var host = document.getElementById('progress-file');
+    if (!host) return;
+    host.innerHTML = '<p>Progress lives in this browser only. To move it to another browser or computer, save it to a file here and load that file there.</p>' +
+      '<p class="file-actions"><button class="btn" type="button" id="export-progress">Save progress to a file</button> ' +
+      '<label class="btn" for="import-progress">Load progress from a file</label>' +
+      '<input type="file" id="import-progress" accept=".json,application/json" class="sr-only"></p><p class="file-status" role="status"></p>';
+    var status = host.querySelector('.file-status');
+    document.getElementById('export-progress').addEventListener('click', function () {
+      var data = { app: 'opencl-from-zero', version: 1, saved: new Date().toISOString(), progress: progress,
+                   prefs: { theme: getPref('oclz-theme'), size: getPref('oclz-size') } };
+      var blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
+      var a = el('a', { href: URL.createObjectURL(blob), download: 'opencl-from-zero-progress.json' });
+      body.appendChild(a); a.click(); body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      var done = Object.keys(progress.done).length;
+      status.textContent = 'Saved: ' + done + ' completed module' + (done === 1 ? '' : 's') + ', quiz results and practice ticks.';
+    });
+    var input = document.getElementById('import-progress');
+    input.addEventListener('change', function () {
+      var f = input.files && input.files[0];
+      if (!f) return;
+      var r = new FileReader();
+      r.onload = function () {
+        var d;
+        try { d = JSON.parse(r.result); } catch (e) { d = null; }
+        if (!d || d.app !== 'opencl-from-zero' || typeof d.progress !== 'object' || !d.progress) {
+          status.textContent = 'That file isn’t a saved progress file from this course. Choose the .json file you saved with “Save progress to a file”.';
+          input.value = '';
+          return;
+        }
+        var n = Object.keys(d.progress.done || {}).length;
+        if (!window.confirm('Replace the progress in this browser with the file’s (' + n + ' completed module' + (n === 1 ? '' : 's') + ')?')) { input.value = ''; return; }
+        progress = d.progress;
+        ['done', 'quiz', 'visited', 'qs', 'ex', 'pos'].forEach(function (k) { if (typeof progress[k] !== 'object' || !progress[k]) progress[k] = {}; });
+        save(progress);
+        if (d.prefs && d.prefs.theme) setPref('oclz-theme', d.prefs.theme);
+        if (d.prefs && d.prefs.size) setPref('oclz-size', d.prefs.size);
+        status.textContent = 'Loaded. Reloading the page…';
+        setTimeout(function () { window.location.reload(); }, 600);
+      };
+      r.readAsText(f);
+    });
+  }
+
+  /* ---------- offline: install the service worker when served over http(s) ---------- */
+  function initOffline() {
+    if (!('serviceWorker' in navigator) || !/^https?:$/.test(window.location.protocol)) return;
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register(ROOT + 'sw.js').catch(function () { /* offline support is optional */ });
+    });
+  }
+
   window.OCLZ = { MODULES: MODULES, el: el, root: ROOT, page: PAGE };
 
   function init() {
@@ -1080,6 +1165,9 @@
     initGlossaryPage();
     initPractice();
     initReview();
+    initChecks();
+    initProgressFile();
+    initOffline();
     addReadTime();
     var heads = contentHeadings();
     addAnchors(heads);

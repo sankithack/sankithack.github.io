@@ -38,6 +38,10 @@ desc: The 13 host API calls of every OpenCL program, from getting a platform to 
 </table></div>
 <p>Steps 1–9 are <b>setup</b>: done once, even if you launch the kernel a million times. Steps 10–12 are the <b>work</b>. Step 13 is cleanup. The <a href="../cheatsheet.html">cheat sheet</a> has all of them on one page.</p>
 
+<!--check--><div class="check" data-answer="0"><p class="check-q">A kernel takes 4 arguments. How many times do you call <code>clSetKernelArg</code>?</p>
+<ul><li>4, once per argument</li><li>Once, with all the arguments</li><li>None: arguments are set automatically</li></ul>
+<div class="why">Each call sets one argument by its index, 0 to 3 here. Arguments keep their values between launches until you change them.</div></div><!--/check-->
+
 <h2 id="animation">Watch it happen</h2>
 <p>Press <b>Play</b> (or <b>Step</b>, or use the ← → keys after clicking inside). The matching lines of the real host program light up on the left, and the object each call creates appears in the diagram on the right.</p>
 <div data-anim="pipeline"></div>
@@ -136,6 +140,10 @@ cl_int clEnqueueReadBuffer(cl_command_queue queue, cl_mem buffer, cl_bool blocki
 
 <h3 id="s13">13. Release</h3>
 <p>Every <code>clCreate…</code> is paired with a <code>clRelease…</code>: <code>clReleaseMemObject</code>, <code>clReleaseKernel</code>, <code>clReleaseProgram</code>, <code>clReleaseCommandQueue</code>, <code>clReleaseContext</code>. OpenCL objects are <b>reference-counted</b>; release decrements the count and frees the object when it reaches zero. Leaking buffers in a loop is a classic way to run out of device memory.</p>
+
+<!--check--><div class="check" data-answer="0"><p class="check-q"><code>clEnqueueWriteBuffer</code> with <code>CL_TRUE</code> returns when…</p>
+<ul><li>The data has been copied, so you may reuse the host array</li><li>The kernel has finished</li><li>Immediately, before anything is copied</li></ul>
+<div class="why">A blocking write waits only for the copy. Kernels enqueued later still run asynchronously.</div></div><!--/check-->
 
 <h2 id="full">The complete program</h2>
 <p>Here is all of <code>vector_add.c</code>. It is deliberately self-contained (no helper header) so every step is visible. Click any line with a ● for an explanation.</p>

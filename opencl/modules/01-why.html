@@ -7,9 +7,12 @@
 <meta name="description" content="CPU vs GPU, serial vs parallel, latency vs throughput, and when parallel hardware pays off.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b63c9'/%3E%3Ctext x='16' y='21' font-family='monospace' font-weight='700' font-size='13' fill='white' text-anchor='middle'%3ECL%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="../css/site.css">
+<link rel="manifest" href="../manifest.webmanifest">
+<meta name="theme-color" content="#1a2320">
+<link rel="apple-touch-icon" href="../icons/icon-192.png">
 <script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));var z=null;try{z=localStorage.getItem('oclz-size');}catch(e){}if(z)document.documentElement.style.setProperty('--text-scale',z);})();</script>
 </head>
-<body data-root="../" data-page="m01" data-mins="13">
+<body data-root="../" data-page="m01" data-mins="14">
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="layout">
 <aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
@@ -51,6 +54,10 @@ for (int i = 0; i < n; i++) {
 <p>When every element gets the <em>same operation</em> applied independently, we call it <b>data parallelism</b>. It is exactly the kind of work OpenCL is designed for. Press <b>Play</b> below to watch one CPU core loop over 32 elements while a GPU runs 8 at a time.</p>
 
 <div data-anim="cpugpu" data-title="Serial vs parallel: one CPU core vs many GPU lanes"></div>
+
+<!--check--><div class="check" data-answer="0"><p class="check-q">Which loop has iterations that don’t depend on each other?</p>
+<ul><li><code>y[i] = 3 * x[i] + 1;</code></li><li><code>x[i] = x[i-1] + y[i];</code></li><li><code>m = x[i] &gt; m ? x[i] : m;</code></li></ul>
+<div class="why">Each <code>y[i]</code> uses only <code>x[i]</code>. The second needs the previous iteration, and the third updates the same <code>m</code> every time.</div></div><!--/check-->
 
 <h2 id="cpu-vs-gpu">CPU vs GPU: two different designs</h2>
 <p>A <b>CPU</b> (Central Processing Unit) and a <b>GPU</b> (Graphics Processing Unit) are both processors, but they spend their transistors on very different things.</p>
@@ -98,6 +105,10 @@ for (int i = 0; i < n; i++) {
 </div>
 
 <p>A third term: <b>memory bandwidth</b>, how many bytes per second can flow between memory and the processor. Many programs are limited not by arithmetic but by how fast they can feed the processor with data. GPUs have very high bandwidth to their own memory, which is a big part of why they’re fast. Copying data <em>to</em> the GPU, though, is slow: we’ll measure that in Module 7.</p>
+
+<!--check--><div class="check" data-answer="0"><p class="check-q">A GPU is designed mainly for…</p>
+<ul><li>Throughput: finishing a huge number of small tasks per second</li><li>Latency: finishing one task as quickly as possible</li><li>Running the operating system</li></ul>
+<div class="why">That’s the trade-off: thousands of simple lanes rather than a few big, clever cores.</div></div><!--/check-->
 
 <h2 id="when">When does parallel hardware pay off?</h2>
 <p>A GPU is not a magic “go faster” button. It wins when:</p>

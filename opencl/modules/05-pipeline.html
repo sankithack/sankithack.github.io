@@ -7,6 +7,9 @@
 <meta name="description" content="The 13 host API calls of every OpenCL program, from getting a platform to releasing resources, animated line by line.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b63c9'/%3E%3Ctext x='16' y='21' font-family='monospace' font-weight='700' font-size='13' fill='white' text-anchor='middle'%3ECL%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="../css/site.css">
+<link rel="manifest" href="../manifest.webmanifest">
+<meta name="theme-color" content="#1a2320">
+<link rel="apple-touch-icon" href="../icons/icon-192.png">
 <script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));var z=null;try{z=localStorage.getItem('oclz-size');}catch(e){}if(z)document.documentElement.style.setProperty('--text-scale',z);})();</script>
 </head>
 <body data-root="../" data-page="m05" data-mins="14">
@@ -47,6 +50,10 @@
 <tr><td>13</td><td>Release resources</td><td><code>clRelease*</code></td><td>frees everything</td></tr>
 </table></div>
 <p>Steps 1–9 are <b>setup</b>: done once, even if you launch the kernel a million times. Steps 10–12 are the <b>work</b>. Step 13 is cleanup. The <a href="../cheatsheet.html">cheat sheet</a> has all of them on one page.</p>
+
+<!--check--><div class="check" data-answer="0"><p class="check-q">A kernel takes 4 arguments. How many times do you call <code>clSetKernelArg</code>?</p>
+<ul><li>4, once per argument</li><li>Once, with all the arguments</li><li>None: arguments are set automatically</li></ul>
+<div class="why">Each call sets one argument by its index, 0 to 3 here. Arguments keep their values between launches until you change them.</div></div><!--/check-->
 
 <h2 id="animation">Watch it happen</h2>
 <p>Press <b>Play</b> (or <b>Step</b>, or use the ← → keys after clicking inside). The matching lines of the real host program light up on the left, and the object each call creates appears in the diagram on the right.</p>
@@ -146,6 +153,10 @@ cl_int clEnqueueReadBuffer(cl_command_queue queue, cl_mem buffer, cl_bool blocki
 
 <h3 id="s13">13. Release</h3>
 <p>Every <code>clCreate…</code> is paired with a <code>clRelease…</code>: <code>clReleaseMemObject</code>, <code>clReleaseKernel</code>, <code>clReleaseProgram</code>, <code>clReleaseCommandQueue</code>, <code>clReleaseContext</code>. OpenCL objects are <b>reference-counted</b>; release decrements the count and frees the object when it reaches zero. Leaking buffers in a loop is a classic way to run out of device memory.</p>
+
+<!--check--><div class="check" data-answer="0"><p class="check-q"><code>clEnqueueWriteBuffer</code> with <code>CL_TRUE</code> returns when…</p>
+<ul><li>The data has been copied, so you may reuse the host array</li><li>The kernel has finished</li><li>Immediately, before anything is copied</li></ul>
+<div class="why">A blocking write waits only for the copy. Kernels enqueued later still run asynchronously.</div></div><!--/check-->
 
 <h2 id="full">The complete program</h2>
 <p>Here is all of <code>vector_add.c</code>. It is deliberately self-contained (no helper header) so every step is visible. Click any line with a ● for an explanation.</p>

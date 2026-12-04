@@ -93,6 +93,10 @@ desc: What OpenCL 3.0 and 3.1 change: optional features and how to query them, t
 <li>Kernels can also be loaded as <b>SPIR-V</b> (a pre-compiled, portable binary) with <code>clCreateProgramWithIL</code> when <code>CL_DEVICE_IL_VERSION</code> isn’t empty.</li>
 </ul>
 
+<!--check--><div class="check" data-answer="0"><p class="check-q">What does every OpenCL 3.0 device guarantee?</p>
+<ul><li>Everything in OpenCL 1.2</li><li>Shared virtual memory</li><li>The generic address space</li></ul>
+<div class="why">Everything after 1.2 is optional in 3.0, so query it before you rely on it.</div></div><!--/check-->
+
 <h2 id="v31">OpenCL 3.1: a higher floor</h2>
 <p>The features below had already shipped widely as extensions or optional features, so <b>OpenCL 3.1</b> (released by Khronos in May 2026) made them mandatory. A conformant 3.1 device must support:</p>
 <div class="table-wrap"><table>
@@ -136,6 +140,10 @@ desc: What OpenCL 3.0 and 3.1 change: optional features and how to query them, t
 <p class="callout-title">Tip: don’t assume a sub-group size</p>
 <p>Sizes differ by device (8, 16, 32 or 64 are common) and can even differ between kernels on the same device. Read <code>get_sub_group_size()</code> in the kernel, or ask the host with <code>clGetKernelSubGroupInfo(…, CL_KERNEL_MAX_SUB_GROUP_SIZE_FOR_NDRANGE, …)</code>. And as with barriers, every work-item in a sub-group must reach a sub-group collective such as <code>sub_group_reduce_add</code>.</p>
 </div>
+
+<!--check--><div class="check" data-answer="0"><p class="check-q">Why can sub-group operations skip local memory and barriers?</p>
+<ul><li>Their work-items run together in hardware and can exchange values directly</li><li>They run on the host</li><li>They only work on one work-item</li></ul>
+<div class="why">A sub-group is the hardware’s SIMD group, so lanes can read each other’s registers.</div></div><!--/check-->
 
 <h2 id="portable">A portable pattern</h2>
 <p>Use a feature when it exists, and keep a 1.2 path for when it doesn’t. The host checks the device version and features, picks <code>-cl-std</code>, and the kernel tests macros:</p>

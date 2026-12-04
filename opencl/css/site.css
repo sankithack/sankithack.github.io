@@ -537,3 +537,20 @@ h2:hover .anchor, h3:hover .anchor, .anchor:focus-visible { opacity: 1; }
 .kbd-panel h2 { border: 0; margin: 0 0 8px; padding: 0; font-size: 1.3rem; }
 .kbd-panel table { font-size: .95rem; }
 @media print { .read-progress, .to-top, .resume-note, .quiz-next { display: none !important; } }
+
+/* ---------- Quick checks and progress file ---------- */
+.check { border: 1px dashed color-mix(in srgb, var(--accent) 55%, var(--border)); border-radius: 6px; padding: 10px 16px 6px; margin: 1.6em 0; background: var(--surface); }
+.check-label { font-family: var(--sans); font-size: .9rem; font-weight: 600; color: var(--accent); margin: 0 0 2px; }
+.check-q { font-weight: 600; margin: 0 0 8px; max-width: var(--measure); }
+.check-choices { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.check-choice { font: inherit; font-family: var(--sans); font-size: .98rem; line-height: 1.35; text-align: left; padding: 6px 12px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--text); cursor: pointer; }
+.check-choice:hover { border-color: var(--accent); }
+.check-choice.right { border-color: var(--good); background: var(--good-soft); }
+.check-choice.wrong { border-color: var(--bad); background: var(--bad-soft); }
+.check .why { display: none; font-size: 1rem; padding: 6px 0 6px 12px; border-left: 2px solid var(--border); margin-bottom: 6px; max-width: var(--measure); }
+.check.answered .why { display: block; }
+.file-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.file-actions label.btn { cursor: pointer; }
+.file-actions:has(#import-progress:focus-visible) label.btn { outline: 3px solid var(--accent); outline-offset: 2px; }
+.file-status { font-family: var(--sans); color: var(--accent); min-height: 1.4em; }
+@media print { .check { display: none !important; } }

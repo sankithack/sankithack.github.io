@@ -64,6 +64,10 @@ desc: OpenCL's view of the hardware: host, platforms, devices, compute units and
 <dt>Processing element (PE)</dt><dd>The simplest arithmetic lane inside a compute unit. Each <b>work-item</b> executes on a processing element. PEs of the same CU execute in lock-step SIMD groups.</dd>
 </dl>
 
+<!--check--><div class="check" data-answer="0"><p class="check-q">A work-group runs on…</p>
+<ul><li>One compute unit</li><li>Several devices at once</li><li>The host CPU</li></ul>
+<div class="why">All work-items of a group run on the same compute unit, which is why they can share its local memory.</div></div><!--/check-->
+
 <h2 id="real">What these are on real hardware</h2>
 <div class="table-wrap"><table>
 <tr><th>Vendor / device</th><th>OpenCL “compute unit”</th><th>OpenCL “processing element”</th><th>SIMD group size</th></tr>
@@ -101,6 +105,10 @@ desc: OpenCL's view of the hardware: host, platforms, devices, compute units and
 <tr><td><code>CL_DEVICE_LOCAL_MEM_SIZE</code></td><td>cl_ulong</td><td>Local memory per work-group, e.g. 32 or 64 KiB</td></tr>
 <tr><td><code>CL_DEVICE_VERSION</code>, <code>CL_DEVICE_OPENCL_C_VERSION</code></td><td>char[]</td><td>Which features you can use</td></tr>
 </table></div>
+
+<!--check--><div class="check" data-answer="0"><p class="check-q">Why are <code>clGetPlatformIDs</code> and <code>clGetDeviceIDs</code> usually called twice?</p>
+<ul><li>The first call asks how many there are, the second fills an array of that size</li><li>The first call always fails</li><li>Once for each thread</li></ul>
+<div class="why">Ask for the count with a NULL list, allocate, then ask again for the list itself.</div></div><!--/check-->
 
 <h2 id="choose">Choosing a device</h2>
 <p>Real programs should let the user choose, but a sensible default is “the first GPU, otherwise anything”. That’s what the helper in <code>clu.h</code> does, and every example from Module 6 onwards uses it:</p>

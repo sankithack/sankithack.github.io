@@ -75,6 +75,10 @@ gcc -std=c99 -O2 -I../common matmul.c -o matmul -lOpenCL -lm
 </div>
 
 <!-- ===================== c ===================== -->
+<!--check--><div class="check" data-answer="0"><p class="check-q">Why does tiling make matrix multiplication faster?</p>
+<ul><li>Each value loaded from global memory is reused many times from fast local memory</li><li>It does fewer multiplications</li><li>It launches fewer work-items</li></ul>
+<div class="why">The arithmetic is the same. What drops is the number of slow global memory reads.</div></div><!--/check-->
+
 <h2 id="reduction">c. Parallel reduction: the sum of an array</h2>
 <p>A <b>reduction</b> combines many values into one: a sum, a maximum, an average. The serial loop <code>for (…) total += x[i];</code> has a dependency on every step, so it can’t be parallelized directly. But addition is <b>associative</b>, so we can add in pairs, then pairs of pairs, like a tournament bracket: N values in log₂N parallel steps.</p>
 <div data-anim="reduction"></div>
@@ -93,6 +97,10 @@ gcc -std=c99 -O2 -I../common matmul.c -o matmul -lOpenCL -lm
 </div>
 
 <!-- ===================== d ===================== -->
+<!--check--><div class="check" data-answer="0"><p class="check-q">After the tree inside each work-group, how many values does each group write out?</p>
+<ul><li>One partial sum</li><li>One per work-item</li><li>None, it adds straight into a global total</li></ul>
+<div class="why">Each group writes one partial sum; the host or a second kernel adds the partial sums.</div></div><!--/check-->
+
 <h2 id="image">d. Image processing: grayscale and blur</h2>
 <p>An image is just a 2D array of pixels. Each pixel is 4 bytes (red, green, blue, alpha), which maps perfectly onto OpenCL’s <code>uchar4</code> vector type. This project runs three kernels on one image with a 2D NDRange, one work-item per pixel:</p>
 <ol>

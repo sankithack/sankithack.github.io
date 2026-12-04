@@ -7,6 +7,9 @@
 <meta name="description" content="Global, constant, local and private memory, plus host-device transfers and why they are expensive.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b63c9'/%3E%3Ctext x='16' y='21' font-family='monospace' font-weight='700' font-size='13' fill='white' text-anchor='middle'%3ECL%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="../css/site.css">
+<link rel="manifest" href="../manifest.webmanifest">
+<meta name="theme-color" content="#1a2320">
+<link rel="apple-touch-icon" href="../icons/icon-192.png">
 <script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));var z=null;try{z=localStorage.getItem('oclz-size');}catch(e){}if(z)document.documentElement.style.setProperty('--text-scale',z);})();</script>
 </head>
 <body data-root="../" data-page="m07" data-mins="14">
@@ -41,6 +44,10 @@
 <tr><td>Private</td><td><code>__private</code> (default)</td><td>One work-item</td><td>One work-item’s execution</td><td>Any ordinary variable in a kernel</td></tr>
 </table></div>
 <p>The keyword in front of a pointer is its <b>address space qualifier</b>. You can also write them without underscores (<code>global</code>, <code>local</code>, …).</p>
+
+<!--check--><div class="check" data-answer="0"><p class="check-q">Which memory is shared by all the work-items of one work-group, and only them?</p>
+<ul><li><code>__local</code></li><li><code>__global</code></li><li><code>__private</code></li></ul>
+<div class="why">Each work-group gets its own copy of <code>__local</code> memory, on the compute unit it runs on.</div></div><!--/check-->
 
 <h2 id="all-four">All four in one kernel</h2>
 <p>A small (illustrative) kernel that uses every address space. Click the marked lines.</p>
@@ -118,6 +125,10 @@ clEnqueueUnmapMemObject(queue, buf, p, 0, NULL, NULL);   /* hand it back to the 
 <p class="callout-title">OpenCL 2.0 / 3.x: shared virtual memory</p>
 <p>OpenCL 2.0 added <b>SVM</b> (<code>clSVMAlloc</code>): host and device use the same pointers, and on fine-grained systems no explicit copies are needed at all. It also added a <b>generic address space</b>, so a plain pointer can point to global, local or private memory. In 3.0 and 3.1 both are optional; 1.2-style buffers work everywhere. OpenCL 3.1 also un-deprecates <code>CL_DEVICE_HOST_UNIFIED_MEMORY</code>, which tells you whether the device shares physical memory with the host (an integrated GPU) and so whether mapping can avoid copies.</p>
 </div>
+
+<!--check--><div class="check" data-answer="0"><p class="check-q">With a discrete GPU, what is the slowest link when data moves from host RAM?</p>
+<ul><li>The PCIe bus between the two</li><li>The GPU’s own memory</li><li>The processing elements</li></ul>
+<div class="why">PCIe is many times slower than the GPU’s memory, so copy data once and keep it on the device.</div></div><!--/check-->
 
 <!--learn-->
 <section class="recap">

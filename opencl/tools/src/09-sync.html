@@ -33,6 +33,10 @@ __kernel void shift_left(__global const float *in, __global float *out, __local 
 </pre>
 <p>Work-items don’t run in a guaranteed order, so sometimes the neighbour hasn’t written yet and we read garbage. That is a <b>race condition</b>: the result depends on timing. Races are nasty because the code often works on one device and fails on another, or fails once in a thousand runs.</p>
 
+<!--check--><div class="check" data-answer="0"><p class="check-q">A race condition means…</p>
+<ul><li>The result depends on the order in which work-items happen to run</li><li>The kernel is too slow</li><li>The queue is out-of-order</li></ul>
+<div class="why">Run it twice and you may get two different answers. Barriers and atomics remove the dependence on timing.</div></div><!--/check-->
+
 <h2 id="barrier">barrier(): synchronize a work-group</h2>
 <p><code>barrier(flags)</code> is a meeting point: <b>no work-item in the group continues until every work-item in the group has reached it</b>, and memory writes made before it are visible after it.</p>
 <div data-anim="barrier"></div>
@@ -79,6 +83,10 @@ __kernel void histogram(__global const uchar *pixels, const unsigned int n,
 <p class="callout-title">OpenCL 2.0 / 3.0 / 3.1</p>
 <p>OpenCL C 2.0 added C11-style atomics (<code>atomic_int</code>, <code>atomic_fetch_add_explicit</code> with memory orders and scopes) and <code>work_group_barrier</code>; in 3.0 the stronger orders and scopes are optional features (<code>__opencl_c_atomic_order_seq_cst</code>, …). 64-bit atomics need the <code>cl_khr_int64_base_atomics</code> extension. OpenCL 3.1 requires <b>sub-groups</b>, whose <code>sub_group_reduce_add</code> often replaces local-memory atomics and barriers entirely (<a href="13-modern.html#subgroups">Module 13</a>).</p>
 </div>
+
+<!--check--><div class="check" data-answer="0"><p class="check-q">Why not make every memory update atomic, just to be safe?</p>
+<ul><li>Updates to the same address are serialized, which gets slow when many work-items collide</li><li>Atomics don’t work on GPUs</li><li>Each atomic needs a barrier</li></ul>
+<div class="why">Atomics are correct but can turn parallel work into a queue. Prefer per-group partial results, then combine.</div></div><!--/check-->
 
 <h2 id="host">Ordering on the host: queues and events</h2>
 <p>On the host side, the question is: when may a command start, and when can the host trust a result? You have four tools:</p>

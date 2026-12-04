@@ -7,9 +7,12 @@
 <meta name="description" content="OpenCL&#x27;s view of the hardware: host, platforms, devices, compute units and processing elements.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b63c9'/%3E%3Ctext x='16' y='21' font-family='monospace' font-weight='700' font-size='13' fill='white' text-anchor='middle'%3ECL%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="../css/site.css">
+<link rel="manifest" href="../manifest.webmanifest">
+<meta name="theme-color" content="#1a2320">
+<link rel="apple-touch-icon" href="../icons/icon-192.png">
 <script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));var z=null;try{z=localStorage.getItem('oclz-size');}catch(e){}if(z)document.documentElement.style.setProperty('--text-scale',z);})();</script>
 </head>
-<body data-root="../" data-page="m04" data-mins="9">
+<body data-root="../" data-page="m04" data-mins="10">
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="layout">
 <aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
@@ -76,6 +79,10 @@
 <dt>Processing element (PE)</dt><dd>The simplest arithmetic lane inside a compute unit. Each <b>work-item</b> executes on a processing element. PEs of the same CU execute in lock-step SIMD groups.</dd>
 </dl>
 
+<!--check--><div class="check" data-answer="0"><p class="check-q">A work-group runs on…</p>
+<ul><li>One compute unit</li><li>Several devices at once</li><li>The host CPU</li></ul>
+<div class="why">All work-items of a group run on the same compute unit, which is why they can share its local memory.</div></div><!--/check-->
+
 <h2 id="real">What these are on real hardware</h2>
 <div class="table-wrap"><table>
 <tr><th>Vendor / device</th><th>OpenCL “compute unit”</th><th>OpenCL “processing element”</th><th>SIMD group size</th></tr>
@@ -113,6 +120,10 @@
 <tr><td><code>CL_DEVICE_LOCAL_MEM_SIZE</code></td><td>cl_ulong</td><td>Local memory per work-group, e.g. 32 or 64 KiB</td></tr>
 <tr><td><code>CL_DEVICE_VERSION</code>, <code>CL_DEVICE_OPENCL_C_VERSION</code></td><td>char[]</td><td>Which features you can use</td></tr>
 </table></div>
+
+<!--check--><div class="check" data-answer="0"><p class="check-q">Why are <code>clGetPlatformIDs</code> and <code>clGetDeviceIDs</code> usually called twice?</p>
+<ul><li>The first call asks how many there are, the second fills an array of that size</li><li>The first call always fails</li><li>Once for each thread</li></ul>
+<div class="why">Ask for the count with a NULL list, allocate, then ask again for the list itself.</div></div><!--/check-->
 
 <h2 id="choose">Choosing a device</h2>
 <p>Real programs should let the user choose, but a sensible default is “the first GPU, otherwise anything”. That’s what the helper in <code>clu.h</code> does, and every example from Module 6 onwards uses it:</p>

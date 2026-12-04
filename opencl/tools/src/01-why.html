@@ -41,6 +41,10 @@ for (int i = 0; i < n; i++) {
 
 <div data-anim="cpugpu" data-title="Serial vs parallel: one CPU core vs many GPU lanes"></div>
 
+<!--check--><div class="check" data-answer="0"><p class="check-q">Which loop has iterations that don’t depend on each other?</p>
+<ul><li><code>y[i] = 3 * x[i] + 1;</code></li><li><code>x[i] = x[i-1] + y[i];</code></li><li><code>m = x[i] &gt; m ? x[i] : m;</code></li></ul>
+<div class="why">Each <code>y[i]</code> uses only <code>x[i]</code>. The second needs the previous iteration, and the third updates the same <code>m</code> every time.</div></div><!--/check-->
+
 <h2 id="cpu-vs-gpu">CPU vs GPU: two different designs</h2>
 <p>A <b>CPU</b> (Central Processing Unit) and a <b>GPU</b> (Graphics Processing Unit) are both processors, but they spend their transistors on very different things.</p>
 
@@ -87,6 +91,10 @@ for (int i = 0; i < n; i++) {
 </div>
 
 <p>A third term: <b>memory bandwidth</b>, how many bytes per second can flow between memory and the processor. Many programs are limited not by arithmetic but by how fast they can feed the processor with data. GPUs have very high bandwidth to their own memory, which is a big part of why they’re fast. Copying data <em>to</em> the GPU, though, is slow: we’ll measure that in Module 7.</p>
+
+<!--check--><div class="check" data-answer="0"><p class="check-q">A GPU is designed mainly for…</p>
+<ul><li>Throughput: finishing a huge number of small tasks per second</li><li>Latency: finishing one task as quickly as possible</li><li>Running the operating system</li></ul>
+<div class="why">That’s the trade-off: thousands of simple lanes rather than a few big, clever cores.</div></div><!--/check-->
 
 <h2 id="when">When does parallel hardware pay off?</h2>
 <p>A GPU is not a magic “go faster” button. It wins when:</p>
