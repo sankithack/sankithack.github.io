@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flashcards — Vulkan from Zero</title>
+<meta name="description" content="Password-protected.">
+<link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/components.css">
+<script src="js/theme-init.js"></script>
+<link rel="preload" as="script" href="js/core.js">
+<link rel="preload" as="script" href="js/curriculum.js">
+<link rel="preload" as="script" href="js/sections.js">
+<link rel="preload" as="script" href="js/glossary-data.js">
+<link rel="preload" as="script" href="js/syntax.js">
+<link rel="preload" as="script" href="js/tooltips.js">
+<link rel="preload" as="script" href="js/practice.js">
+<link rel="preload" as="script" href="js/site.js">
+<style id="sitegate-style">
+#sitegate{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:24px 16px;overflow:auto;
+  background:#F4F6F8;color:#15202B;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--sg-line:#AEBBC7;--sg-accent:#2347D6;--sg-on:#fff;--sg-soft:#4A5866;--sg-bad:#C02B3A;--sg-field:#fff}
+@media (prefers-color-scheme:dark){#sitegate{background:#0E141B;color:#E4EAF0;--sg-line:#3A4A5B;--sg-accent:#8EA6FF;--sg-on:#0E141B;--sg-soft:#A9B6C2;--sg-bad:#FF7A85;--sg-field:#151D26}}
+html[data-theme="light"] #sitegate{background:#F4F6F8;color:#15202B;--sg-line:#AEBBC7;--sg-accent:#2347D6;--sg-on:#fff;--sg-soft:#4A5866;--sg-bad:#C02B3A;--sg-field:#fff}
+html[data-theme="dark"] #sitegate{background:#0E141B;color:#E4EAF0;--sg-line:#3A4A5B;--sg-accent:#8EA6FF;--sg-on:#0E141B;--sg-soft:#A9B6C2;--sg-bad:#FF7A85;--sg-field:#151D26}
+#sitegate.checking .sg-card,#sitegate.loading .sg-card{visibility:hidden}
+#sitegate .sg-wait{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;color:var(--sg-soft);font-size:.95rem;opacity:0;pointer-events:none}
+#sitegate.checking .sg-wait,#sitegate.loading .sg-wait{animation:sg-wait .2s ease-out .6s forwards}
+@keyframes sg-wait{to{opacity:1}}
+#sitegate.done{opacity:0;transition:opacity .18s ease-out}
+@media (prefers-reduced-motion:reduce){#sitegate.done{transition:none}}
+#sitegate .sg-card{width:min(380px,100%);display:grid;gap:10px}
+#sitegate h1{font-size:1.6rem;line-height:1.15;margin:0}
+#sitegate p{margin:0;color:var(--sg-soft)}
+#sitegate label{font-weight:700;font-size:.92rem;margin-top:8px}
+#sitegate .sg-row{display:flex;gap:8px}
+#sitegate input{flex:1;min-width:0;height:44px;padding:0 12px;font:inherit;color:inherit;background:var(--sg-field);border:1.5px solid var(--sg-line);border-radius:6px}
+#sitegate button{height:44px;padding:0 16px;font:inherit;font-weight:700;border-radius:6px;cursor:pointer;border:1.5px solid var(--sg-line);background:transparent;color:inherit}
+#sitegate .sg-submit{background:var(--sg-accent);border-color:var(--sg-accent);color:var(--sg-on);margin-top:4px}
+#sitegate .sg-submit:disabled{opacity:.6;cursor:progress}
+#sitegate :focus-visible{outline:3px solid var(--sg-accent);outline-offset:2px}
+#sitegate .sg-error{color:var(--sg-bad);font-weight:700}
+#sitegate .sg-note{font-size:.85rem}
+</style>
+</head>
+<body data-page="practice" data-root="">
+<main id="sitegate" class="checking">
+  <form class="sg-card" id="sitegate-form" autocomplete="on">
+    <h1>Vulkan from Zero</h1>
+    <p>This site is password-protected.</p>
+    <label for="sitegate-pw">Password</label>
+    <div class="sg-row">
+      <input id="sitegate-pw" name="password" type="password" autocomplete="current-password" required spellcheck="false">
+      <button type="button" id="sitegate-show" aria-pressed="false" aria-controls="sitegate-pw">Show</button>
+    </div>
+    <p class="sg-error" id="sitegate-error" role="alert" hidden>That password is not correct. Check it and try again.</p>
+    <button type="submit" class="sg-submit" id="sitegate-submit">Unlock</button>
+    <p class="sg-note">The site stays unlocked until you close this tab.</p>
+  </form>
+  <p class="sg-wait" role="status">Opening…</p>
+  <noscript><p>Unlocking needs JavaScript. Turn it on and reload this page.</p></noscript>
+</main>
+<script type="text/plain" id="sitegate-body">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</script>
+<script src="sitegate/lock.js"></script>
+<script src="sitegate/gate.js"></script>
+</body>
+</html>
