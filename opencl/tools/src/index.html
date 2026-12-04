@@ -1,0 +1,55 @@
+<!--meta
+title: OpenCL from Zero: an interactive course
+page: home
+out: index.html
+desc: Learn OpenCL from absolute zero: 13 interactive modules with step-through animations, complete tested C and OpenCL C examples, quizzes and a cheat sheet. Works offline.
+-->
+<section class="hero">
+<p class="kicker">An interactive course</p>
+<h1>OpenCL from Zero</h1>
+<p class="lede">Learn to program GPUs and other parallel processors with OpenCL, starting from “what is a GPU?”. You need basic C (variables, loops, functions, arrays) and no graphics knowledge at all.</p>
+<div class="pill-row"><span class="pill">13 modules</span><span class="pill">12 step-through animations</span><span class="pill">9 complete, tested programs</span><span class="pill">quiz in every module</span><span class="pill">OpenCL 1.2 (notes for 2.x / 3.0)</span><span class="pill">works offline</span></div>
+<p><a class="btn primary" id="continue-link" href="modules/01-why.html">Start with Module 1 →</a> <a class="btn" href="cheatsheet.html">API cheat sheet</a> <a class="btn" href="glossary.html">Glossary</a></p>
+</section>
+
+<h2 id="goals">By the end you will be able to</h2>
+<ol>
+<li><b>Explain</b> why GPUs and other parallel devices are fast, and when they’re worth using.</li>
+<li><b>Describe</b> OpenCL’s platform, execution and memory models in your own words.</li>
+<li><b>Write, compile and run</b> a complete OpenCL program: host code in C plus a kernel in OpenCL C.</li>
+<li><b>Debug</b> common errors and apply basic <b>performance</b> optimizations.</li>
+</ol>
+
+<h2 id="modules">Modules</h2>
+<div id="module-grid" class="module-grid"></div>
+
+<h2 id="how">How to use this course</h2>
+<div class="table-wrap"><table>
+<tr><th>You’ll see</th><th>What to do</th></tr>
+<tr><td><b>Animations</b> with ⏮ ◀ ▶ Play, Step ▶ and a speed slider</td><td>Step through at your own pace and read the explanation beside each step. After clicking inside an animation, <kbd>←</kbd> <kbd>→</kbd> step, <kbd>Space</kbd> plays or pauses, <kbd>Home</kbd> resets.</td></tr>
+<tr><td>Code with <b>●</b> next to line numbers</td><td>Click the line (or Tab to it and press <kbd>Enter</kbd>) to see what it does. Every block has <b>Copy</b>, and example files have <b>Download</b>.</td></tr>
+<tr><td><span class="term" data-term="kernel">Dotted underlined</span> words</td><td>Hover or focus them for a definition. All terms are in the <a href="glossary.html">glossary</a>.</td></tr>
+<tr><td>Coloured boxes</td><td>💡 tips, ⚠️ common mistakes, 🔀 differences in OpenCL 2.x/3.0, 🧭 everyday analogies.</td></tr>
+<tr><td>A quiz at the end of each module</td><td>Answers come with explanations. Mark the module complete to track your progress (saved in this browser only).</td></tr>
+</table></div>
+
+<h2 id="examples">The example programs</h2>
+<p>Every program is complete C host code plus an OpenCL C kernel, with error checking, verified against a CPU computation, and compiled and run on a real OpenCL implementation (PoCL) while this course was written. They live in the <code>examples/</code> folder with a Makefile and a CMakeLists.txt. See <a href="examples/README.md">examples/README.md</a> and <a href="modules/03-setup.html">Module 3</a> for setup.</p>
+<div class="table-wrap"><table>
+<tr><th>Program</th><th>Shows</th><th>Module</th></tr>
+<tr><td><a href="examples/00_devices/devices.c" download>00_devices/devices.c</a></td><td>List platforms and devices (a mini clinfo)</td><td>3, 4</td></tr>
+<tr><td><a href="examples/01_vector_add/vector_add.c" download>01_vector_add/vector_add.c</a> + <a href="examples/01_vector_add/vector_add.cl" download>.cl</a></td><td>All 13 pipeline steps, written out by hand</td><td>5, 10a</td></tr>
+<tr><td><a href="examples/02_ndrange/ndrange.c" download>02_ndrange/ndrange.c</a> + <a href="examples/02_ndrange/ndrange.cl" download>.cl</a></td><td>Every work-item prints its global, local and group IDs</td><td>6</td></tr>
+<tr><td><a href="examples/03_matmul/matmul.c" download>03_matmul/matmul.c</a> + <a href="examples/03_matmul/matmul.cl" download>.cl</a></td><td>Matrix multiply: naive vs tiled with local memory</td><td>10b</td></tr>
+<tr><td><a href="examples/04_reduction/reduction.c" download>04_reduction/reduction.c</a> + <a href="examples/04_reduction/reduction.cl" download>.cl</a></td><td>Parallel sum with barriers</td><td>10c</td></tr>
+<tr><td><a href="examples/05_image/image.c" download>05_image/image.c</a> + <a href="examples/05_image/image.cl" download>.cl</a></td><td>Grayscale, box blur, Gaussian with __constant weights</td><td>8, 10d</td></tr>
+<tr><td><a href="examples/06_events/events.c" download>06_events/events.c</a> + <a href="examples/06_events/events.cl" download>.cl</a></td><td>Events, wait lists, out-of-order queue, profiling</td><td>9</td></tr>
+<tr><td><a href="examples/07_errors/errors.c" download>07_errors/errors.c</a> + <a href="examples/07_errors/errors.cl" download>.cl</a></td><td>Six common mistakes and their error codes</td><td>11</td></tr>
+<tr><td><a href="examples/08_perf/perf.c" download>08_perf/perf.c</a> + <a href="examples/08_perf/perf.cl" download>.cl</a></td><td>Coalescing, divergence and work-group size, measured</td><td>12</td></tr>
+<tr><td><a href="examples/common/clu.h" download>common/clu.h</a>, <a href="examples/Makefile" download>Makefile</a>, <a href="examples/CMakeLists.txt" download>CMakeLists.txt</a></td><td>Helper header and build files</td><td>3, 11</td></tr>
+</table></div>
+<pre data-code data-lang="sh" data-title="quick start (Linux)">
+sudo apt install ocl-icd-opencl-dev opencl-headers clinfo pocl-opencl-icd
+cd examples && make run
+</pre>
+<p class="muted small">This site is plain HTML, CSS and JavaScript with no external dependencies: open <code>index.html</code> straight from disk and it works offline.</p>

@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>7. Memory model · OpenCL from Zero</title>
+<meta name="description" content="Global, constant, local and private memory, plus host-device transfers and why they are expensive.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b63c9'/%3E%3Ctext x='16' y='21' font-family='monospace' font-weight='700' font-size='13' fill='white' text-anchor='middle'%3ECL%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="../css/site.css">
+<script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
+</head>
+<body data-root="../" data-page="m07">
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="layout">
+<aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
+<div class="main">
+<header class="topbar"></header>
+<main id="main" class="content wide">
+<p class="kicker">Module 7</p>
+<h1>The memory model</h1>
+<p class="lede">On a GPU, <em>where</em> your data lives matters as much as what you compute. OpenCL gives you four kinds of device memory, each with a different size, speed and set of work-items that can see it.</p>
+
+<section class="goals">
+<h2>You will learn</h2>
+<ul>
+<li>The four address spaces: <code>__global</code>, <code>__constant</code>, <code>__local</code>, <code>__private</code>.</li>
+<li>Who can see each one, how big and fast it is, and how to allocate it.</li>
+<li>How data moves between host and device, why it’s expensive, and how to do less of it.</li>
+</ul>
+</section>
+
+<h2 id="hierarchy">The hierarchy</h2>
+<p>Click through the levels below. Notice the trade-off: the closer a memory is to the processing element, the <b>faster</b> it is, the <b>smaller</b> it is, and the <b>fewer</b> work-items can see it.</p>
+<div data-anim="memory"></div>
+
+<div class="table-wrap"><table>
+<tr><th>Address space</th><th>Keyword</th><th>Visible to</th><th>Lifetime</th><th>How you get it</th></tr>
+<tr><td>Global</td><td><code>__global</code></td><td>All work-items, all groups; the host via buffers</td><td>Until you release the buffer</td><td><code>clCreateBuffer</code>, passed as a kernel argument</td></tr>
+<tr><td>Constant</td><td><code>__constant</code></td><td>All work-items (read-only)</td><td>Buffer lifetime / program lifetime</td><td>A buffer passed to a <code>__constant</code> argument, or a program-scope <code>__constant</code> array</td></tr>
+<tr><td>Local</td><td><code>__local</code></td><td>Work-items of <b>one</b> work-group</td><td>One work-group’s execution</td><td>A <code>__local</code> array inside the kernel, or a <code>__local</code> pointer argument sized by the host</td></tr>
+<tr><td>Private</td><td><code>__private</code> (default)</td><td>One work-item</td><td>One work-item’s execution</td><td>Any ordinary variable in a kernel</td></tr>
+</table></div>
+<p>The keyword in front of a pointer is its <b>address space qualifier</b>. You can also write them without underscores (<code>global</code>, <code>local</code>, …).</p>
+
+<h2 id="all-four">All four in one kernel</h2>
+<p>A small (illustrative) kernel that uses every address space. Click the marked lines.</p>
+<pre data-code data-lang="c" data-notes="m07-all" data-title="address_spaces.cl (illustration)">
+__constant float SCALE = 0.5f;                    // program-scope constant
+
+__kernel void demo(__global const float *in,      // global: the input buffer
+                   __global float *out,           // global: the output buffer
+                   __constant float *weights,     // constant: small read-only table
+                   __local float *scratch)        // local: sized by the host
+{
+    size_t gid = get_global_id(0);                // private (a plain variable)
+    size_t lid = get_local_id(0);
+    float x = in[gid];                            // global -> private
+    scratch[lid] = x * weights[lid % 4];          // private -> local
+    barrier(CLK_LOCAL_MEM_FENCE);                 // make local writes visible
+    size_t other = (lid + 1) % get_local_size(0);
+    out[gid] = SCALE * (scratch[lid] + scratch[other]);  // local -> global
+}
+</pre>
+<p>The host side for that <code>__local</code> argument passes a <b>size and a NULL value</b>, because local memory has no host-side contents:</p>
+<pre data-code data-lang="c" data-title="host: allocating local memory for argument 3">
+clSetKernelArg(kernel, 3, local_size * sizeof(float), NULL);
+</pre>
+<p>The real examples use each space: <code>__local</code> arrays in <code>matmul.cl</code>, a <code>__local</code> pointer argument in <code>reduction.cl</code>, and a <code>__constant</code> weights buffer in <code>image.cl</code>:</p>
+<div data-code data-file="05_image/image.cl" data-lines="48-68"></div>
+
+<h2 id="each">Each space in more detail</h2>
+<h3>Global memory</h3>
+<p>The device’s main memory: gigabytes, with high <b>bandwidth</b> (hundreds of GB/s on a discrete GPU) but a long <b>latency</b> of hundreds of clock cycles per access. GPUs hide that latency by keeping many work-items in flight and switching to others while some wait. That’s one reason to launch far more work-items than there are processing elements.</p>
+<h3>Constant memory</h3>
+<p>Read-only data with a dedicated cache. It is fastest when <b>all work-items read the same address</b> at the same time (the value is broadcast), as with filter weights or physical constants. It is limited in size: query <code>CL_DEVICE_MAX_CONSTANT_BUFFER_SIZE</code> (at least 64 KiB).</p>
+<h3>Local memory</h3>
+<p>A small scratchpad on the compute unit (typically 32–64 KiB, query <code>CL_DEVICE_LOCAL_MEM_SIZE</code>), shared by one work-group. It isn’t filled automatically: you load it from global memory yourself, <code>barrier()</code>, and then reuse the values many times. That pattern, <b>tiling</b>, gives big speedups in Module 10. The more local memory each group uses, the fewer groups fit on a compute unit at once.</p>
+<h3>Private memory</h3>
+<p>Per-work-item variables, normally held in registers. It is very fast, but the register file is shared by all resident work-items, so a kernel that uses many registers lets fewer work-items run at once (lower <b>occupancy</b>). Large private arrays may “spill” into slow global memory.</p>
+
+<div class="callout mistake">
+<p class="callout-title">Common mistake</p>
+<p>Expecting a write to be visible to other work-items straight away. A value written to <code>__local</code> memory is guaranteed visible to the rest of the group only <b>after a barrier</b>. A value written to <code>__global</code> memory by one work-group is visible to other groups only <b>after the kernel finishes</b>.</p>
+</div>
+
+<h2 id="transfers">Host ↔ device transfers</h2>
+<p>The host’s RAM and a discrete GPU’s memory are physically separate, joined by the <b>PCIe bus</b>. Step through what happens in <code>vector_add</code>:</p>
+<div data-anim="dataflow"></div>
+<div class="table-wrap"><table>
+<tr><th>Link</th><th>Typical bandwidth</th></tr>
+<tr><td>GPU ↔ its own memory (GDDR6 / HBM)</td><td>300 – 3000 GB/s</td></tr>
+<tr><td>CPU ↔ system RAM (DDR5)</td><td>50 – 100 GB/s</td></tr>
+<tr><td>Host ↔ GPU over PCIe 4.0 x16</td><td>≈ 25 GB/s in practice</td></tr>
+</table></div>
+<p>On top of bandwidth, every transfer has a fixed overhead of several microseconds. Many tiny transfers are much slower than one big one.</p>
+
+<h3 id="strategies">How to transfer less</h3>
+<ul>
+<li><b>Keep data on the device</b> between kernels. In <code>image.c</code> the grayscale output is the blur’s input: it never comes back to the host in between.</li>
+<li><b>Create and fill in one call</b> with <code>CL_MEM_COPY_HOST_PTR</code> for inputs that are known up front.</li>
+<li><b>Batch</b> small transfers into one large buffer.</li>
+<li><b>Only read back what you need</b>: a sum, not the whole array (see the reduction in Module 10).</li>
+<li><b>Overlap</b> transfers with computation using non-blocking calls and events (Module 9).</li>
+<li>On <b>integrated GPUs</b> that share RAM with the CPU, <b>map</b> buffers instead of copying:</li>
+</ul>
+<pre data-code data-lang="c" data-notes="m07-map" data-title="mapping a buffer instead of copying (host code)">
+cl_mem buf = clCreateBuffer(ctx, CL_MEM_READ_WRITE | CL_MEM_ALLOC_HOST_PTR, bytes, NULL, &err);
+float *p = (float *)clEnqueueMapBuffer(queue, buf, CL_TRUE, CL_MAP_WRITE, 0, bytes,
+                                       0, NULL, NULL, &err);
+for (size_t i = 0; i < n; i++) p[i] = (float)i;     /* write directly into the buffer */
+clEnqueueUnmapMemObject(queue, buf, p, 0, NULL, NULL);   /* hand it back to the device */
+</pre>
+<div class="callout tip">
+<p class="callout-title">Tip: measure before optimizing</p>
+<p>Use profiling events (Module 12) to time each write, kernel and read separately. For simple kernels you will usually find the copies cost more than the computation, exactly as in the animation.</p>
+</div>
+<div class="callout version">
+<p class="callout-title">OpenCL 2.0 / 3.0: shared virtual memory</p>
+<p>OpenCL 2.0 added <b>SVM</b> (<code>clSVMAlloc</code>): host and device use the same pointers, and on fine-grained systems no explicit copies are needed at all. It also added a <b>generic address space</b>, so a plain pointer can point to global, local or private memory. In 3.0 both are optional; 1.2-style buffers work everywhere.</p>
+</div>
+
+<div class="quiz" data-quiz="m07">
+<h2>Quiz</h2>
+<div class="q" data-answer="2"><p class="q-text">1. Which memory is shared by the work-items of one work-group, and only them?</p>
+<ul><li><code>__global</code></li><li><code>__private</code></li><li><code>__local</code></li></ul>
+<div class="why">Local memory belongs to one work-group. Global is shared by everyone; private by nobody.</div></div>
+<div class="q" data-answer="0"><p class="q-text">2. A plain variable <code>float sum = 0;</code> declared inside a kernel lives in…</p>
+<ul><li>private memory</li><li>local memory</li><li>constant memory</li></ul>
+<div class="why">Kernel variables without a qualifier are private, one copy per work-item, usually in registers.</div></div>
+<div class="q" data-answer="1"><p class="q-text">3. How do you allocate a <code>__local float *</code> kernel argument from the host?</p>
+<ul><li><code>clCreateBuffer(…, CL_MEM_LOCAL, …)</code></li><li><code>clSetKernelArg(k, idx, bytes, NULL)</code></li><li>You can’t; local memory must be declared inside the kernel</li></ul>
+<div class="why">Pass the size in bytes and a NULL value. Each work-group gets its own region of that size. (Declaring a fixed-size <code>__local</code> array inside the kernel also works.)</div></div>
+<div class="q" data-answer="2"><p class="q-text">4. Which use is ideal for <code>__constant</code> memory?</p>
+<ul><li>The output image</li><li>A 1 GB lookup table</li><li>A 3×3 filter kernel that every work-item reads</li></ul>
+<div class="why">Small, read-only, and read by everyone at the same addresses: exactly what the constant cache broadcasts efficiently.</div></div>
+<div class="q" data-answer="1"><p class="q-text">5. Your pipeline runs 5 kernels in a row on the same image. What’s the best transfer plan?</p>
+<ul><li>Read the image back and write it again between every kernel</li><li>Write it once, run all 5 kernels on device buffers, read only the final result</li><li>Use constant memory for the image</li></ul>
+<div class="why">PCIe transfers are the slowest link. Keep intermediate results on the device.</div></div>
+</div>
+</main>
+</div>
+</div>
+<div class="scrim"></div>
+<script src="../js/glossary-data.js"></script>
+<script src="../js/code-data.js"></script>
+<script src="../js/notes.js"></script>
+<script src="../js/code.js"></script>
+<script src="../js/stepper.js"></script>
+<script src="../js/anims/memory.js"></script>
+<script src="../js/anims/dataflow.js"></script>
+<script src="../js/core.js"></script>
+</body>
+</html>

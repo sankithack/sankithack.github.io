@@ -1,0 +1,144 @@
+<!--meta
+title: 1. Why parallel computing?
+page: m01
+out: modules/01-why.html
+anims: cpugpu
+desc: CPU vs GPU, serial vs parallel, latency vs throughput, and when parallel hardware pays off.
+-->
+<p class="kicker">Module 1</p>
+<h1>Why parallel computing?</h1>
+<p class="lede">Before we write a line of OpenCL, let’s see <em>why</em> it exists: what a GPU is good at, what it is bad at, and how to tell the difference.</p>
+
+<section class="goals">
+<h2>You will learn</h2>
+<ul>
+<li>The difference between doing work <b>serially</b> and in <b>parallel</b>.</li>
+<li>Why a CPU and a GPU are built so differently, and what “latency” and “throughput” mean.</li>
+<li>Which problems speed up on parallel hardware, and which don’t (Amdahl’s law).</li>
+</ul>
+</section>
+
+<div class="callout note">
+<p class="callout-title">You don’t need any graphics knowledge</p>
+<p>GPUs were invented to draw pictures, but <b>OpenCL is about general-purpose computing</b>: adding arrays, multiplying matrices, filtering signals, simulating physics, training models. You will never need to know what a triangle, a shader or a frame buffer is to follow this course. We touch images only once, in Module 10, as plain arrays of numbers.</p>
+</div>
+
+<h2 id="serial-vs-parallel">Serial vs parallel</h2>
+<p>A normal C program runs <b>serially</b>: one statement after another, one loop iteration after another. Here is a loop that adds two arrays:</p>
+<pre data-code data-lang="c" data-title="serial.c (plain C, runs on one CPU core)">
+for (int i = 0; i < n; i++) {
+    c[i] = a[i] + b[i];
+}
+</pre>
+<p>Look closely: iteration 5 doesn’t need anything from iteration 4. Every element is <b>independent</b>. So nothing stops us from computing all of them <em>at the same time</em> if we have enough workers. That is <b>parallel computing</b>: splitting a job into pieces that run simultaneously on many processors.</p>
+
+<div class="callout analogy">
+<p class="callout-title">Analogy: grading exams</p>
+<p>A professor has 1,000 exam papers to grade. Alone, it takes all week: that’s <b>serial</b>. With 100 teaching assistants who each grade 10 papers, it takes an afternoon: that’s <b>parallel</b>. It works because each paper can be graded without looking at the others. Some work, like adding up the class average at the end, still has to happen in one place, and we’ll come back to that.</p>
+</div>
+
+<p>When every element gets the <em>same operation</em> applied independently, we call it <b>data parallelism</b>. It is exactly the kind of work OpenCL is designed for. Press <b>Play</b> below to watch one CPU core loop over 32 elements while a GPU runs 8 at a time.</p>
+
+<div data-anim="cpugpu" data-title="Serial vs parallel: one CPU core vs many GPU lanes"></div>
+
+<h2 id="cpu-vs-gpu">CPU vs GPU: two different designs</h2>
+<p>A <b>CPU</b> (Central Processing Unit) and a <b>GPU</b> (Graphics Processing Unit) are both processors, but they spend their transistors on very different things.</p>
+
+<figure class="diagram">
+<svg viewBox="0 0 640 230" role="img" aria-label="A CPU has a few large cores with big caches; a GPU has many small cores">
+  <text x="150" y="20" text-anchor="middle" style="font-weight:700;fill:var(--a-host);font-size:14px">CPU: a few big, clever cores</text>
+  <rect x="20" y="32" width="260" height="186" rx="10" style="fill:var(--surface-2);stroke:var(--a-host);stroke-width:2"/>
+  <g style="fill:var(--a-host)">
+    <rect x="34" y="46" width="110" height="64" rx="6"/><rect x="156" y="46" width="110" height="64" rx="6"/>
+    <rect x="34" y="118" width="110" height="34" rx="6" opacity=".55"/><rect x="156" y="118" width="110" height="34" rx="6" opacity=".55"/>
+  </g>
+  <text x="89" y="83" text-anchor="middle" style="fill:#fff;font-size:12px;font-weight:700">core</text>
+  <text x="211" y="83" text-anchor="middle" style="fill:#fff;font-size:12px;font-weight:700">core</text>
+  <text x="150" y="140" text-anchor="middle" style="fill:#fff;font-size:11px">branch prediction, out-of-order logic</text>
+  <rect x="34" y="160" width="232" height="46" rx="6" style="fill:var(--a-mem);opacity:.75"/>
+  <text x="150" y="188" text-anchor="middle" style="fill:#fff;font-size:12px;font-weight:700">large caches</text>
+  <text x="480" y="20" text-anchor="middle" style="font-weight:700;fill:var(--a-dev);font-size:14px">GPU: thousands of simple lanes</text>
+  <rect x="340" y="32" width="280" height="186" rx="10" style="fill:var(--surface-2);stroke:var(--a-dev);stroke-width:2"/>
+  <g style="fill:var(--a-dev)"><rect x="356" y="46" width="15" height="15" rx="2"/><rect x="377" y="46" width="15" height="15" rx="2"/><rect x="398" y="46" width="15" height="15" rx="2"/><rect x="419" y="46" width="15" height="15" rx="2"/><rect x="440" y="46" width="15" height="15" rx="2"/><rect x="461" y="46" width="15" height="15" rx="2"/><rect x="482" y="46" width="15" height="15" rx="2"/><rect x="503" y="46" width="15" height="15" rx="2"/><rect x="524" y="46" width="15" height="15" rx="2"/><rect x="545" y="46" width="15" height="15" rx="2"/><rect x="566" y="46" width="15" height="15" rx="2"/><rect x="587" y="46" width="15" height="15" rx="2"/><rect x="356" y="68" width="15" height="15" rx="2"/><rect x="377" y="68" width="15" height="15" rx="2"/><rect x="398" y="68" width="15" height="15" rx="2"/><rect x="419" y="68" width="15" height="15" rx="2"/><rect x="440" y="68" width="15" height="15" rx="2"/><rect x="461" y="68" width="15" height="15" rx="2"/><rect x="482" y="68" width="15" height="15" rx="2"/><rect x="503" y="68" width="15" height="15" rx="2"/><rect x="524" y="68" width="15" height="15" rx="2"/><rect x="545" y="68" width="15" height="15" rx="2"/><rect x="566" y="68" width="15" height="15" rx="2"/><rect x="587" y="68" width="15" height="15" rx="2"/><rect x="356" y="90" width="15" height="15" rx="2"/><rect x="377" y="90" width="15" height="15" rx="2"/><rect x="398" y="90" width="15" height="15" rx="2"/><rect x="419" y="90" width="15" height="15" rx="2"/><rect x="440" y="90" width="15" height="15" rx="2"/><rect x="461" y="90" width="15" height="15" rx="2"/><rect x="482" y="90" width="15" height="15" rx="2"/><rect x="503" y="90" width="15" height="15" rx="2"/><rect x="524" y="90" width="15" height="15" rx="2"/><rect x="545" y="90" width="15" height="15" rx="2"/><rect x="566" y="90" width="15" height="15" rx="2"/><rect x="587" y="90" width="15" height="15" rx="2"/><rect x="356" y="112" width="15" height="15" rx="2"/><rect x="377" y="112" width="15" height="15" rx="2"/><rect x="398" y="112" width="15" height="15" rx="2"/><rect x="419" y="112" width="15" height="15" rx="2"/><rect x="440" y="112" width="15" height="15" rx="2"/><rect x="461" y="112" width="15" height="15" rx="2"/><rect x="482" y="112" width="15" height="15" rx="2"/><rect x="503" y="112" width="15" height="15" rx="2"/><rect x="524" y="112" width="15" height="15" rx="2"/><rect x="545" y="112" width="15" height="15" rx="2"/><rect x="566" y="112" width="15" height="15" rx="2"/><rect x="587" y="112" width="15" height="15" rx="2"/><rect x="356" y="134" width="15" height="15" rx="2"/><rect x="377" y="134" width="15" height="15" rx="2"/><rect x="398" y="134" width="15" height="15" rx="2"/><rect x="419" y="134" width="15" height="15" rx="2"/><rect x="440" y="134" width="15" height="15" rx="2"/><rect x="461" y="134" width="15" height="15" rx="2"/><rect x="482" y="134" width="15" height="15" rx="2"/><rect x="503" y="134" width="15" height="15" rx="2"/><rect x="524" y="134" width="15" height="15" rx="2"/><rect x="545" y="134" width="15" height="15" rx="2"/><rect x="566" y="134" width="15" height="15" rx="2"/><rect x="587" y="134" width="15" height="15" rx="2"/><rect x="356" y="156" width="15" height="15" rx="2"/><rect x="377" y="156" width="15" height="15" rx="2"/><rect x="398" y="156" width="15" height="15" rx="2"/><rect x="419" y="156" width="15" height="15" rx="2"/><rect x="440" y="156" width="15" height="15" rx="2"/><rect x="461" y="156" width="15" height="15" rx="2"/><rect x="482" y="156" width="15" height="15" rx="2"/><rect x="503" y="156" width="15" height="15" rx="2"/><rect x="524" y="156" width="15" height="15" rx="2"/><rect x="545" y="156" width="15" height="15" rx="2"/><rect x="566" y="156" width="15" height="15" rx="2"/><rect x="587" y="156" width="15" height="15" rx="2"/></g>
+  <rect x="354" y="186" width="252" height="20" rx="5" style="fill:var(--a-mem);opacity:.75"/>
+  <text x="480" y="200" text-anchor="middle" style="fill:#fff;font-size:11px;font-weight:700">small caches, very fast memory</text>
+</svg>
+<figcaption>A CPU spends its chip area on making <em>one</em> stream of instructions fast. A GPU spends it on <em>many</em> simple arithmetic units.</figcaption>
+</figure>
+
+<div class="table-wrap"><table>
+<tr><th></th><th>CPU</th><th>GPU</th></tr>
+<tr><td>Cores</td><td>4–64 large cores</td><td>Thousands of small arithmetic lanes, grouped into a few dozen “compute units”</td></tr>
+<tr><td>Good at</td><td>Complex, branchy code; one task finished as fast as possible</td><td>The same simple operation on huge amounts of data</td></tr>
+<tr><td>Optimized for</td><td><b>Latency</b>: time to finish one task</td><td><b>Throughput</b>: total work finished per second</td></tr>
+<tr><td>Memory</td><td>System RAM, ~50–100 GB/s</td><td>Its own memory (VRAM), ~300–1000+ GB/s</td></tr>
+<tr><td>Peak arithmetic</td><td>~1–3 TFLOP/s</td><td>~10–80+ TFLOP/s</td></tr>
+</table></div>
+
+<p>Two words from that table matter for the rest of the course:</p>
+<ul>
+<li><b>Latency</b>: how long <em>one</em> operation takes from start to finish.</li>
+<li><b>Throughput</b>: how many operations finish <em>per second</em> in total.</li>
+</ul>
+
+<div class="callout analogy">
+<p class="callout-title">Analogy: sports car vs bus</p>
+<p>A sports car gets 2 people across town in 10 minutes: <b>low latency</b>. A bus takes 30 minutes but carries 60 people: <b>high throughput</b>. To move a whole stadium, you want buses. A GPU is a fleet of buses; a CPU is a few sports cars.</p>
+</div>
+
+<p>A third term: <b>memory bandwidth</b>, how many bytes per second can flow between memory and the processor. Many programs are limited not by arithmetic but by how fast they can feed the processor with data. GPUs have very high bandwidth to their own memory, which is a big part of why they’re fast. Copying data <em>to</em> the GPU, though, is slow: we’ll measure that in Module 7.</p>
+
+<h2 id="when">When does parallel hardware pay off?</h2>
+<p>A GPU is not a magic “go faster” button. It wins when:</p>
+<ul>
+<li><b>There is a lot of data</b>: thousands to millions of elements, so there is enough work to keep thousands of lanes busy.</li>
+<li><b>The pieces are independent</b>: element <i>i</i> doesn’t need the result of element <i>i−1</i>.</li>
+<li><b>Each piece does enough arithmetic</b> to be worth the trip: matrix multiply (lots of math per byte) is great; adding two arrays once (one add per 12 bytes moved) barely is.</li>
+<li><b>The data can stay on the device</b> across many steps, so the slow copy to and from the GPU happens rarely.</li>
+</ul>
+<p>It loses when the work is small, strictly step-by-step (each step needs the previous result, like walking a linked list), dominated by unpredictable branching, or dominated by file and network I/O.</p>
+
+<h3 id="amdahl">Amdahl’s law: the serial part limits you</h3>
+<p>Suppose a program takes 100 seconds and 90 seconds of it is a perfectly parallel loop. Even with infinitely many cores, that loop drops to ~0 seconds, but the other 10 seconds remain. The best possible <b>speedup</b> (old time ÷ new time) is 100 / 10 = <b>10×</b>.</p>
+<p>In general, if a fraction <i>p</i> of the work is parallel and you have <i>N</i> processors:</p>
+<p style="text-align:center;font-size:1.1rem"><code>speedup = 1 / ((1 − p) + p / N)</code></p>
+<div class="table-wrap"><table>
+<tr><th>Parallel fraction p</th><th>N = 8</th><th>N = 1,000</th><th>N = ∞</th></tr>
+<tr><td>50%</td><td>1.8×</td><td>2.0×</td><td>2×</td></tr>
+<tr><td>90%</td><td>4.7×</td><td>9.9×</td><td>10×</td></tr>
+<tr><td>99%</td><td>7.5×</td><td>91×</td><td>100×</td></tr>
+</table></div>
+<div class="callout tip">
+<p class="callout-title">Tip</p>
+<p>Before parallelizing, <b>measure</b> where your program spends its time. Moving a function that takes 5% of the runtime to the GPU can never save more than 5%.</p>
+</div>
+
+<h2 id="code">From loop to kernel: a first look</h2>
+<p>Here is a preview of the whole idea. In OpenCL you write the <em>body</em> of the loop as a small function called a <b>kernel</b>. Instead of a loop counter, each copy of the kernel asks “which element am I?” with <code>get_global_id(0)</code>, and the hardware runs thousands of copies at once:</p>
+<div data-code data-file="01_vector_add/vector_add.cl"></div>
+<p>The loop has disappeared: it became the number of copies we launch. The C program that sets this up and launches it (<code>vector_add.c</code>) is the subject of Module 5, and you can run it already if you like. Its real output on a CPU device:</p>
+<div data-code data-file="01_vector_add/sample_output.txt" data-lang="text" data-class="short"></div>
+
+<div class="callout mistake">
+<p class="callout-title">Common mistake</p>
+<p>Expecting every program to get faster on a GPU. Small inputs, step-by-step algorithms and code that copies data back and forth for every tiny operation often run <b>slower</b> than on the CPU. Parallel hardware pays off for large, independent, arithmetic-heavy work that stays on the device.</p>
+</div>
+
+<div class="quiz" data-quiz="m01">
+<h2>Quiz</h2>
+<div class="q" data-answer="1"><p class="q-text">1. Which loop can safely run all its iterations in parallel?</p>
+<ul><li><code>for (i = 1; i &lt; n; i++) x[i] = x[i-1] * 2;</code></li><li><code>for (i = 0; i &lt; n; i++) y[i] = sqrt(x[i]);</code></li><li><code>for (i = 0; i &lt; n; i++) total = total + x[i];</code></li></ul>
+<div class="why">Each <code>y[i]</code> depends only on <code>x[i]</code>, so all iterations are independent. The first loop needs the previous iteration’s result. The third writes the same <code>total</code> from every iteration; it can be parallelized, but only with a special technique (a <b>reduction</b>, Module 10).</div></div>
+<div class="q" data-answer="0"><p class="q-text">2. A GPU is mainly designed to maximize…</p>
+<ul><li>throughput: total work done per second</li><li>latency: how fast one single operation finishes</li><li>the number of branches it can predict</li></ul>
+<div class="why">GPUs trade single-operation speed for massive parallel throughput. CPUs are the latency-optimized design.</div></div>
+<div class="q" data-answer="2"><p class="q-text">3. 75% of a program is perfectly parallel. What is the maximum speedup with unlimited processors?</p>
+<ul><li>75×</li><li>Unlimited</li><li>4×</li></ul>
+<div class="why">The serial 25% remains: 1 / 0.25 = <b>4×</b>. That is Amdahl’s law.</div></div>
+<div class="q" data-answer="1"><p class="q-text">4. Which job is the <em>worst</em> fit for a GPU?</p>
+<ul><li>Applying the same filter to every pixel of a 4K photo</li><li>Following a linked list of 100 nodes, where each node tells you where the next one is</li><li>Multiplying two 2048 × 2048 matrices</li></ul>
+<div class="why">Walking a linked list is strictly sequential (each step needs the previous one) and tiny. The other two are large and data-parallel.</div></div>
+<div class="q" data-answer="0"><p class="q-text">5. What do you need to know about graphics to learn OpenCL?</p>
+<ul><li>Nothing: OpenCL is for general-purpose computing</li><li>How triangles are rasterized</li><li>How to write shaders in GLSL</li></ul>
+<div class="why">OpenCL is a compute API. You work with arrays and numbers; no graphics concepts are required.</div></div>
+</div>

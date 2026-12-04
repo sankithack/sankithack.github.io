@@ -1,0 +1,158 @@
+<!--meta
+title: 6. Execution model
+page: m06
+out: modules/06-execution.html
+anims: ndrange
+wide: true
+desc: NDRange, work-items, work-groups, global and local IDs, and dimensions, with an interactive visualizer.
+-->
+<p class="kicker">Module 6</p>
+<h1>The execution model: NDRange, work-items, work-groups</h1>
+<p class="lede">When you launch a kernel you don’t call it once. You launch a whole grid of copies. This module is about that grid: how big it is, how it’s divided, and how each copy knows who it is.</p>
+
+<section class="goals">
+<h2>You will learn</h2>
+<ul>
+<li>What an NDRange, a work-item and a work-group are.</li>
+<li>The ID functions (<code>get_global_id</code>, <code>get_local_id</code>, <code>get_group_id</code>…) and how they relate.</li>
+<li>How to pick global and local sizes, and the “round up + bounds check” pattern.</li>
+</ul>
+</section>
+
+<h2 id="terms">Three words</h2>
+<dl class="glossary" style="margin-top:0">
+<dt>Work-item</dt><dd>One execution of the kernel function. If you launch 1,000,000 work-items, the kernel body runs 1,000,000 times, each with different IDs. (CUDA: a <i>thread</i>.)</dd>
+<dt>Work-group</dt><dd>A team of work-items that run together on <b>one compute unit</b>. Members of the same group can share <code>__local</code> memory and wait for each other with <code>barrier()</code>. Different groups can’t. (CUDA: a <i>block</i>.)</dd>
+<dt>NDRange</dt><dd>The whole <b>N-dimensional range</b> (index space) of work-items for one launch: 1D, 2D or 3D. Its size per dimension is the <b>global size</b>; the work-group size per dimension is the <b>local size</b>. (CUDA: the <i>grid</i>.)</dd>
+</dl>
+
+<figure class="diagram">
+<svg viewBox="0 0 640 210" role="img" aria-label="A 1D NDRange of 16 work-items split into 4 work-groups of 4">
+  <text x="10" y="22" style="font-weight:700;fill:var(--text);font-size:13px">1D NDRange: global size 16, local size 4 → 4 work-groups</text>
+  <g font-family="monospace" font-size="11" text-anchor="middle">
+    <g transform="translate(10,40)"><rect width="146" height="96" rx="8" style="fill:#9cc7ff"/><text x="73" y="16" style="fill:#0d1420;font-weight:700">group 0</text></g>
+    <g transform="translate(166,40)"><rect width="146" height="96" rx="8" style="fill:#ffc98f"/><text x="73" y="16" style="fill:#0d1420;font-weight:700">group 1</text></g>
+    <g transform="translate(322,40)"><rect width="146" height="96" rx="8" style="fill:#a8e6a1"/><text x="73" y="16" style="fill:#0d1420;font-weight:700">group 2</text></g>
+    <g transform="translate(478,40)"><rect width="146" height="96" rx="8" style="fill:#f6a8c8"/><text x="73" y="16" style="fill:#0d1420;font-weight:700">group 3</text></g>
+  </g>
+  <g font-family="monospace" font-size="12" text-anchor="middle"><rect x="15" y="64" width="31" height="62" rx="4" style="fill:var(--surface);opacity:.85"/><text x="30" y="88" style="font-weight:700;fill:var(--text)">0</text><text x="30" y="112" style="fill:var(--muted)">0</text><rect x="50" y="64" width="31" height="62" rx="4" style="fill:var(--surface);opacity:.85"/><text x="65" y="88" style="font-weight:700;fill:var(--text)">1</text><text x="65" y="112" style="fill:var(--muted)">1</text><rect x="85" y="64" width="31" height="62" rx="4" style="fill:var(--surface);opacity:.85"/><text x="100" y="88" style="font-weight:700;fill:var(--text)">2</text><text x="100" y="112" style="fill:var(--muted)">2</text><rect x="120" y="64" width="31" height="62" rx="4" style="fill:var(--surface);opacity:.85"/><text x="135" y="88" style="font-weight:700;fill:var(--text)">3</text><text x="135" y="112" style="fill:var(--muted)">3</text><rect x="171" y="64" width="31" height="62" rx="4" style="fill:var(--surface);opacity:.85"/><text x="186" y="88" style="font-weight:700;fill:var(--text)">4</text><text x="186" y="112" style="fill:var(--muted)">0</text><rect x="206" y="64" width="31" height="62" rx="4" style="fill:var(--surface);opacity:.85"/><text x="221" y="88" style="font-weight:700;fill:var(--text)">5</text><text x="221" y="112" style="fill:var(--muted)">1</text><rect x="241" y="64" width="31" height="62" rx="4" style="fill:var(--surface);opacity:.85"/><text x="256" y="88" style="font-weight:700;fill:var(--text)">6</text><text x="256" y="112" style="fill:var(--muted)">2</text><rect x="276" y="64" width="31" height="62" rx="4" style="fill:var(--surface);opacity:.85"/><text x="291" y="88" style="font-weight:700;fill:var(--text)">7</text><text x="291" y="112" style="fill:var(--muted)">3</text><rect x="327" y="64" width="31" height="62" rx="4" style="fill:var(--surface);opacity:.85"/><text x="342" y="88" style="font-weight:700;fill:var(--text)">8</text><text x="342" y="112" style="fill:var(--muted)">0</text><rect x="362" y="64" width="31" height="62" rx="4" style="fill:var(--surface);opacity:.85"/><text x="377" y="88" style="font-weight:700;fill:var(--text)">9</text><text x="377" y="112" style="fill:var(--muted)">1</text><rect x="397" y="64" width="31" height="62" rx="4" style="fill:var(--surface);opacity:.85"/><text x="412" y="88" style="font-weight:700;fill:var(--text)">10</text><text x="412" y="112" style="fill:var(--muted)">2</text><rect x="432" y="64" width="31" height="62" rx="4" style="fill:var(--surface);opacity:.85"/><text x="447" y="88" style="font-weight:700;fill:var(--text)">11</text><text x="447" y="112" style="fill:var(--muted)">3</text><rect x="483" y="64" width="31" height="62" rx="4" style="fill:var(--surface);opacity:.85"/><text x="498" y="88" style="font-weight:700;fill:var(--text)">12</text><text x="498" y="112" style="fill:var(--muted)">0</text><rect x="518" y="64" width="31" height="62" rx="4" style="fill:var(--surface);opacity:.85"/><text x="533" y="88" style="font-weight:700;fill:var(--text)">13</text><text x="533" y="112" style="fill:var(--muted)">1</text><rect x="553" y="64" width="31" height="62" rx="4" style="fill:var(--surface);opacity:.85"/><text x="568" y="88" style="font-weight:700;fill:var(--text)">14</text><text x="568" y="112" style="fill:var(--muted)">2</text><rect x="588" y="64" width="31" height="62" rx="4" style="fill:var(--surface);opacity:.85"/><text x="603" y="88" style="font-weight:700;fill:var(--text)">15</text><text x="603" y="112" style="fill:var(--muted)">3</text></g>
+  <text x="10" y="160" style="fill:var(--muted);font-size:12px">top number = global ID (get_global_id(0)), bottom = local ID (get_local_id(0))</text>
+  <text x="10" y="182" style="fill:var(--muted);font-size:12px">global_id = group_id × local_size + local_id      e.g. 9 = 2 × 4 + 1</text>
+</svg>
+<figcaption>Every work-item has a unique global ID, and a local ID that restarts at 0 in each work-group.</figcaption>
+</figure>
+
+<h2 id="ids">How a work-item knows who it is</h2>
+<p>Inside a kernel, these <b>built-in functions</b> answer “where am I?”. Each takes a dimension number: 0 (x), 1 (y) or 2 (z).</p>
+<div class="table-wrap"><table>
+<tr><th>Function</th><th>Returns</th></tr>
+<tr><td><code>get_work_dim()</code></td><td>Number of dimensions of the launch (1, 2 or 3)</td></tr>
+<tr><td><code>get_global_id(d)</code></td><td>This work-item’s index in the whole NDRange</td></tr>
+<tr><td><code>get_global_size(d)</code></td><td>Total number of work-items in dimension d</td></tr>
+<tr><td><code>get_local_id(d)</code></td><td>Index inside this work-group (0 … local size − 1)</td></tr>
+<tr><td><code>get_local_size(d)</code></td><td>Work-group size in dimension d</td></tr>
+<tr><td><code>get_group_id(d)</code></td><td>Which work-group this is</td></tr>
+<tr><td><code>get_num_groups(d)</code></td><td>Number of work-groups = global size ÷ local size</td></tr>
+<tr><td><code>get_global_offset(d)</code></td><td>The offset passed to <code>clEnqueueNDRangeKernel</code> (usually 0)</td></tr>
+</table></div>
+<p>They are tied together by one formula (with offset 0):</p>
+<p style="text-align:center"><code>get_global_id(d) = get_group_id(d) × get_local_size(d) + get_local_id(d)</code></p>
+
+<h2 id="visualizer">Try it: the NDRange visualizer</h2>
+<p>Change the sizes and watch the grid update. Each cell is one work-item, showing its <b>global ID</b> on top and its <b>local ID</b> below, coloured by work-group. Click a cell to see what every ID function returns for it. Then press <b>Play</b> to see how work-groups are handed to compute units. Try an invalid combination too, like global 10 with local 4.</p>
+<div data-anim="ndrange"></div>
+
+<h2 id="dims">Choosing dimensions</h2>
+<p>Pick the number of dimensions that matches your data, so the IDs map naturally to indices:</p>
+<div class="table-wrap"><table>
+<tr><th>Data</th><th>Dimensions</th><th>Typical indexing</th></tr>
+<tr><td>Array, signal, list of particles</td><td>1D</td><td><code>i = get_global_id(0)</code></td></tr>
+<tr><td>Image, matrix</td><td>2D</td><td><code>x = get_global_id(0)</code> (column), <code>y = get_global_id(1)</code> (row), <code>index = y * width + x</code></td></tr>
+<tr><td>Volume (CT scan, fluid grid)</td><td>3D</td><td><code>index = (z * height + y) * width + x</code></td></tr>
+</table></div>
+<div class="callout tip">
+<p class="callout-title">Tip: dimension 0 should be the fastest-changing index</p>
+<p>Neighbouring work-items differ in <code>get_global_id(0)</code>. Make that the <b>column</b> (the index that moves to the next address in memory) so neighbours access neighbouring memory. That is <b>coalesced</b> access, and it matters enormously for speed (Module 12).</p>
+</div>
+
+<h2 id="sizes">Choosing global and local sizes</h2>
+<p><b>Global size</b> is usually decided by your data: one work-item per element, per pixel, per output value.</p>
+<p><b>Local size</b> (work-group size) is your choice, within limits:</p>
+<ul>
+<li>In OpenCL 1.2, <b>each global size must be a multiple of the local size</b> in that dimension. Otherwise the launch fails with <code>CL_INVALID_WORK_GROUP_SIZE</code>.</li>
+<li>The total work-group size (product of all dimensions) must be ≤ <code>CL_DEVICE_MAX_WORK_GROUP_SIZE</code>, and the specific kernel may allow less (<code>clGetKernelWorkGroupInfo(…, CL_KERNEL_WORK_GROUP_SIZE, …)</code>).</li>
+<li>For speed, make it a multiple of the hardware’s SIMD width (32 or 64 on GPUs). 64, 128 or 256 are good first choices; 16×16 for 2D.</li>
+<li>Passing <code>NULL</code> lets the driver pick. That’s fine when you don’t use local memory or barriers.</li>
+</ul>
+
+<h3 id="roundup">The “round up + bounds check” pattern</h3>
+<p>What if you have 1,000 elements and want work-groups of 64? 1000 isn’t a multiple of 64. The standard fix: round the global size <b>up</b> to 1024 and let the 24 extra work-items do nothing.</p>
+<div class="tabs">
+<div class="tab-panel" data-tab="Host">
+<pre data-code data-lang="c" data-title="host side">
+size_t n = 1000;
+size_t local = 64;
+size_t global = ((n + local - 1) / local) * local;   /* = 1024 */
+clEnqueueNDRangeKernel(queue, kernel, 1, NULL, &global, &local, 0, NULL, NULL);
+</pre></div>
+<div class="tab-panel" data-tab="Kernel">
+<pre data-code data-lang="c" data-title="kernel side">
+__kernel void scale(__global float *x, const unsigned int n)
+{
+    size_t i = get_global_id(0);
+    if (i >= n) return;          /* the 24 padding work-items stop here */
+    x[i] *= 2.0f;
+}
+</pre></div>
+</div>
+<div class="callout mistake">
+<p class="callout-title">Common mistake</p>
+<p>Forgetting the bounds check after rounding up. The extra work-items then write past the end of the buffer, which corrupts memory silently or crashes. Every kernel in our examples has an <code>if (i &lt; n)</code> guard for this reason.</p>
+</div>
+<div class="callout version">
+<p class="callout-title">OpenCL 2.0 / 3.0: non-uniform work-groups</p>
+<p>OpenCL 2.0 allows a global size that is <em>not</em> a multiple of the local size: the last group is simply smaller (<code>get_enqueued_local_size</code> vs <code>get_local_size</code>). You must build with <code>-cl-std=CL2.0</code> or later, and in 3.0 it is optional (<code>CL_DEVICE_NON_UNIFORM_WORK_GROUP_SUPPORT</code>). Rounding up works everywhere.</p>
+</div>
+
+<h2 id="rules">The rules of execution</h2>
+<ul>
+<li><b>No order between work-items.</b> Work-item 5 may run before, after or at the same time as work-item 4. Never assume an order.</li>
+<li><b>Work-groups are independent.</b> They can run in any order, on any compute unit, some at the same time and some later. There is no way to make one group wait for another <em>within</em> a kernel launch.</li>
+<li><b>Inside a group</b>, work-items can cooperate through local memory and <code>barrier()</code> (Module 9).</li>
+<li><b>In hardware</b>, a group is executed in SIMD chunks (warps/wavefronts of 32 or 64) that run in lock-step. This matters for branch divergence (Module 12).</li>
+</ul>
+<div class="callout analogy">
+<p class="callout-title">Analogy</p>
+<p>The NDRange is a stadium of exam papers. Work-groups are rows of seats, each graded by one team in one room (a compute unit). People in the same room can talk and wait for each other. Different rooms can’t, and nobody knows which room finishes first.</p>
+</div>
+
+<h2 id="example">Example: every work-item reports its IDs</h2>
+<p><code>ndrange.cl</code> makes each work-item write its own IDs into a buffer, and <code>ndrange.c</code> prints them as a table: the real-hardware version of the visualizer above.</p>
+<div data-code data-file="02_ndrange/ndrange.cl"></div>
+<div data-code data-file="02_ndrange/ndrange.c"></div>
+<pre data-code data-lang="sh" data-title="build and run (Linux; see Module 3 for other systems)">
+cd examples/02_ndrange
+gcc -std=c99 -O2 -I../common ndrange.c -o ndrange -lOpenCL
+./ndrange 8 4 4 2
+</pre>
+<div data-code data-file="02_ndrange/sample_output.txt" data-lang="text" data-class="short"></div>
+<p>Compare with the visualizer at the top (8 × 4 with local 4 × 2): the same IDs. Try <code>./ndrange 10 4 4 2</code> to see the program refuse an invalid size.</p>
+
+<div class="quiz" data-quiz="m06">
+<h2>Quiz</h2>
+<div class="q" data-answer="1"><p class="q-text">1. A 1D launch has global size 256 and local size 64. What does <code>get_group_id(0)</code> return for the work-item with global ID 130?</p>
+<ul><li>1</li><li>2</li><li>130</li></ul>
+<div class="why">130 ÷ 64 = 2 remainder 2, so it’s in group 2 with local ID 2: 2 × 64 + 2 = 130.</div></div>
+<div class="q" data-answer="0"><p class="q-text">2. In OpenCL 1.2, which launch is invalid?</p>
+<ul><li>global 1000, local 64</li><li>global 1024, local 64</li><li>global 1000, local NULL</li></ul>
+<div class="why">1000 isn’t a multiple of 64, so you get <code>CL_INVALID_WORK_GROUP_SIZE</code>. With local NULL the driver picks a size that fits.</div></div>
+<div class="q" data-answer="2"><p class="q-text">3. Which work-items can share <code>__local</code> memory and synchronize with a barrier?</p>
+<ul><li>All work-items in the NDRange</li><li>Work-items with the same global ID</li><li>Work-items in the same work-group</li></ul>
+<div class="why">Local memory and barriers are per work-group. There is no barrier across groups inside one launch.</div></div>
+<div class="q" data-answer="1"><p class="q-text">4. For a 2D image stored row by row, which mapping gives neighbouring work-items neighbouring addresses?</p>
+<ul><li><code>x = get_global_id(1); y = get_global_id(0)</code></li><li><code>x = get_global_id(0); y = get_global_id(1); index = y*width + x</code></li><li>It doesn’t matter</li></ul>
+<div class="why">Dimension 0 varies fastest between neighbours, so it should be the column. Then neighbours read adjacent bytes (coalesced access).</div></div>
+<div class="q" data-answer="0"><p class="q-text">5. You rounded the global size up from 1000 to 1024. What must the kernel do?</p>
+<ul><li>Check <code>if (i &lt; n)</code> before touching memory</li><li>Nothing; the driver skips extra work-items</li><li>Call <code>barrier()</code></li></ul>
+<div class="why">The extra 24 work-items really run. Without a bounds check they read and write past the end of the buffers.</div></div>
+</div>

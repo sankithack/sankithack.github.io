@@ -1,0 +1,10 @@
+Using device: cpu--0xd0c (OpenCL 3.0 PoCL HSTR: cpu-aarch64-unknown-linux-gnu-(null))
+Queue mode: out-of-order (events decide the order)
+Result PASSED (c[7] = 23.0, expected 23.0)
+Timeline (ms since the first command was queued):
+  write A    queued    0.000  start    0.041  end    1.707  (ran 1.666 ms)
+  write B    queued    0.034  start    0.041  end    1.754  (ran 1.713 ms)
+  scale A    queued    0.038  start    1.856  end    2.148  (ran 0.292 ms)
+  scale B    queued    0.039  start    1.882  end    2.429  (ran 0.547 ms)
+  add        queued    0.045  start    2.540  end    3.267  (ran 0.727 ms)
+  read C     queued    0.046  start    3.284  end    4.799  (ran 1.515 ms)

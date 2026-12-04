@@ -1,0 +1,139 @@
+<!--meta
+title: OpenCL API cheat sheet
+page: cheatsheet
+out: cheatsheet.html
+desc: Every OpenCL 1.2 host API call in pipeline order, plus kernel-side essentials, error codes and build commands, on one page.
+-->
+<p class="kicker">Reference</p>
+<h1>OpenCL 1.2 cheat sheet</h1>
+<p class="lede">Every host call in pipeline order, with a typical call taken from the examples. Print it (the layout is print-friendly) or keep it open while you code.</p>
+
+<pre data-code data-lang="c" data-title="headers">
+#define CL_TARGET_OPENCL_VERSION 120     /* before the include! */
+#ifdef __APPLE__
+#include <OpenCL/opencl.h>
+#else
+#include <CL/cl.h>
+#endif
+</pre>
+
+<h2 id="host">Host pipeline</h2>
+<div class="cheat-step"><div class="num">1</div><div><h3>Get a platform</h3>
+<pre>cl_platform_id platform;  cl_uint n;
+clGetPlatformIDs(1, &amp;platform, &amp;n);        /* or (0, NULL, &amp;n) to count first */</pre>
+<p>A platform = one installed driver. Query names with <code>clGetPlatformInfo(p, CL_PLATFORM_NAME, …)</code>.</p></div></div>
+<div class="cheat-step"><div class="num">2</div><div><h3>Get a device</h3>
+<pre>cl_device_id device;
+clGetDeviceIDs(platform, CL_DEVICE_TYPE_GPU, 1, &amp;device, NULL);   /* GPU | CPU | ACCELERATOR | ALL */</pre>
+<p>Returns <code>CL_DEVICE_NOT_FOUND</code> if none of that type. Limits: <code>clGetDeviceInfo(device, CL_DEVICE_MAX_WORK_GROUP_SIZE, …)</code>.</p></div></div>
+<div class="cheat-step"><div class="num">3</div><div><h3>Create a context</h3>
+<pre>cl_context ctx = clCreateContext(NULL, 1, &amp;device, NULL, NULL, &amp;err);</pre>
+<p>Owns all other objects. Create functions return the object and write the status to <code>&amp;err</code>.</p></div></div>
+<div class="cheat-step"><div class="num">4</div><div><h3>Create a command queue</h3>
+<pre>cl_command_queue q = clCreateCommandQueue(ctx, device, 0, &amp;err);
+/* props: 0 | CL_QUEUE_PROFILING_ENABLE | CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE */</pre>
+<p>2.0+: <code>clCreateCommandQueueWithProperties(ctx, dev, (cl_queue_properties[]){CL_QUEUE_PROPERTIES, props, 0}, &amp;err)</code>.</p></div></div>
+<div class="cheat-step"><div class="num">5</div><div><h3>Create buffers</h3>
+<pre>cl_mem a = clCreateBuffer(ctx, CL_MEM_READ_ONLY | CL_MEM_COPY_HOST_PTR, bytes, host_a, &amp;err);
+cl_mem c = clCreateBuffer(ctx, CL_MEM_WRITE_ONLY, bytes, NULL, &amp;err);</pre>
+<p>Flags: <code>READ_ONLY</code> / <code>WRITE_ONLY</code> / <code>READ_WRITE</code> (kernel’s view) + <code>COPY_HOST_PTR</code> / <code>USE_HOST_PTR</code> / <code>ALLOC_HOST_PTR</code>.</p></div></div>
+<div class="cheat-step"><div class="num">6</div><div><h3>Create a program from source</h3>
+<pre>const char *src = /* contents of kernel.cl */;
+cl_program prog = clCreateProgramWithSource(ctx, 1, &amp;src, NULL, &amp;err);</pre>
+<p>Or <code>clCreateProgramWithBinary</code> (cached binary), <code>clCreateProgramWithIL</code> (SPIR-V, 2.1+).</p></div></div>
+<div class="cheat-step"><div class="num">7</div><div><h3>Build the program</h3>
+<pre>err = clBuildProgram(prog, 1, &amp;device, "-DTILE=16", NULL, NULL);
+if (err == CL_BUILD_PROGRAM_FAILURE)
+    clGetProgramBuildInfo(prog, device, CL_PROGRAM_BUILD_LOG, size, log, NULL);</pre>
+<p>Options: <code>-D name=value</code>, <code>-I dir</code>, <code>-cl-fast-relaxed-math</code>, <code>-cl-std=CL1.2</code>, <code>-Werror</code>. Always print the log on failure.</p></div></div>
+<div class="cheat-step"><div class="num">8</div><div><h3>Create a kernel</h3>
+<pre>cl_kernel k = clCreateKernel(prog, "vector_add", &amp;err);   /* exact __kernel name */</pre>
+<p>One kernel object per function you launch (and per thread, if several host threads set arguments).</p></div></div>
+<div class="cheat-step"><div class="num">9</div><div><h3>Set kernel arguments</h3>
+<pre>clSetKernelArg(k, 0, sizeof(cl_mem), &amp;a);            /* buffer: pointer to the handle */
+clSetKernelArg(k, 3, sizeof(cl_uint), &amp;n);           /* value: must match kernel type */
+clSetKernelArg(k, 4, local_bytes, NULL);             /* __local pointer: size, NULL */</pre>
+<p>Arguments persist between launches. No <code>size_t</code>/<code>bool</code> kernel parameters.</p></div></div>
+<div class="cheat-step"><div class="num">10</div><div><h3>Copy inputs host → device</h3>
+<pre>clEnqueueWriteBuffer(q, a, CL_TRUE, 0, bytes, host_a, 0, NULL, NULL);</pre>
+<p><code>CL_TRUE</code> = blocking. Non-blocking: keep <code>host_a</code> untouched until its event completes.</p></div></div>
+<div class="cheat-step"><div class="num">11</div><div><h3>Launch the kernel</h3>
+<pre>size_t global[2] = { round_up(w, 16), round_up(h, 16) }, local[2] = { 16, 16 };
+clEnqueueNDRangeKernel(q, k, 2, NULL, global, local, 0, NULL, &amp;ev);</pre>
+<p>Always asynchronous. 1.2: <code>global</code> must be a multiple of <code>local</code>; <code>local</code> may be <code>NULL</code>. Guard with <code>if (id &lt; n)</code> in the kernel.</p></div></div>
+<div class="cheat-step"><div class="num">12</div><div><h3>Copy results device → host</h3>
+<pre>clEnqueueReadBuffer(q, c, CL_TRUE, 0, bytes, host_c, 0, NULL, NULL);</pre>
+<p>In an in-order queue this waits for the kernel. Alternatives: <code>clEnqueueMapBuffer</code> / <code>clEnqueueUnmapMemObject</code>.</p></div></div>
+<div class="cheat-step"><div class="num">13</div><div><h3>Release everything</h3>
+<pre>clReleaseEvent(ev);  clReleaseKernel(k);  clReleaseProgram(prog);
+clReleaseMemObject(a);  clReleaseMemObject(c);
+clReleaseCommandQueue(q);  clReleaseContext(ctx);</pre>
+<p>Reverse order of creation. Every <code>clCreate*</code> needs a <code>clRelease*</code>.</p></div></div>
+
+<h2 id="sync">Synchronization and timing (host)</h2>
+<pre data-code data-lang="c" data-title="host-side ordering and profiling">
+clFlush(q);                                   /* submit queued commands */
+clFinish(q);                                  /* wait for all of them */
+clWaitForEvents(1, &ev);                      /* wait for one command */
+clEnqueueNDRangeKernel(q, k, 1, NULL, &g, NULL, 1, &write_ev, &kernel_ev);  /* wait list */
+
+cl_ulong t0, t1;                              /* queue needs CL_QUEUE_PROFILING_ENABLE */
+clGetEventProfilingInfo(ev, CL_PROFILING_COMMAND_START, sizeof t0, &t0, NULL);
+clGetEventProfilingInfo(ev, CL_PROFILING_COMMAND_END, sizeof t1, &t1, NULL);
+double ms = (t1 - t0) * 1e-6;
+</pre>
+
+<h2 id="kernel">Kernel side (OpenCL C)</h2>
+<pre data-code data-lang="c" data-title="kernel essentials">
+__kernel void k(__global float *buf,        /* device memory (buffers)      */
+                __constant float *table,    /* small read-only, cached      */
+                __local float *scratch,     /* per work-group, host sets size */
+                const unsigned int n)       /* value argument               */
+{
+    size_t gid = get_global_id(0);          /* index in the whole NDRange   */
+    size_t lid = get_local_id(0);           /* index inside my work-group   */
+    size_t grp = get_group_id(0);           /* which work-group             */
+    size_t lsz = get_local_size(0);         /* work-group size              */
+    /* also: get_global_size, get_num_groups, get_work_dim, get_global_offset */
+
+    float x = 0.0f;                         /* private (registers); note the f! */
+    if (gid < n) x = buf[gid];
+    scratch[lid] = x;
+    barrier(CLK_LOCAL_MEM_FENCE);           /* whole group waits; never inside a divergent if */
+    float4 v = (float4)(x, 1.0f, 2.0f, 3.0f);   /* vectors: .x .y .z .w  .s0-.sF  .lo .hi */
+    uchar  u = convert_uchar_sat_rte(v.x);       /* explicit conversions */
+    if (gid < n) buf[gid] = scratch[(lid + 1) % lsz] + v.w + u;
+}
+</pre>
+<div class="table-wrap"><table>
+<tr><th>Need</th><th>Use</th></tr>
+<tr><td>Clamp / min / max / lerp</td><td><code>clamp(x, a, b)</code>, <code>min</code>, <code>max</code>, <code>mix(a, b, t)</code></td></tr>
+<tr><td>Fast approximate math</td><td><code>native_sqrt</code>, <code>native_exp</code>, <code>native_divide</code>; option <code>-cl-fast-relaxed-math</code></td></tr>
+<tr><td>Safe concurrent update</td><td><code>atomic_add(&amp;p[i], v)</code>, <code>atomic_inc</code>, <code>atomic_cmpxchg</code> (32-bit int)</td></tr>
+<tr><td>Debug output</td><td><code>if (get_global_id(0) == 0) printf("%d\n", x);</code></td></tr>
+<tr><td>Vector load/store from scalar pointer</td><td><code>vload4(i, ptr)</code>, <code>vstore4(v, i, ptr)</code></td></tr>
+</table></div>
+
+<h2 id="errors">Top error codes</h2>
+<div class="table-wrap"><table>
+<tr><th>Code</th><th>Name</th><th>Usually means</th></tr>
+<tr><td>−5</td><td>CL_OUT_OF_RESOURCES</td><td>Kernel crashed / too many resources / watchdog</td></tr>
+<tr><td>−11</td><td>CL_BUILD_PROGRAM_FAILURE</td><td>Kernel didn’t compile: print the build log</td></tr>
+<tr><td>−30</td><td>CL_INVALID_VALUE</td><td>Bad size/offset/pointer argument</td></tr>
+<tr><td>−38</td><td>CL_INVALID_MEM_OBJECT</td><td>Bad or released buffer; passed handle instead of <code>&amp;handle</code></td></tr>
+<tr><td>−46</td><td>CL_INVALID_KERNEL_NAME</td><td>Name doesn’t match a <code>__kernel</code></td></tr>
+<tr><td>−51</td><td>CL_INVALID_ARG_SIZE</td><td>Argument size ≠ kernel parameter size</td></tr>
+<tr><td>−52</td><td>CL_INVALID_KERNEL_ARGS</td><td>An argument was never set</td></tr>
+<tr><td>−54</td><td>CL_INVALID_WORK_GROUP_SIZE</td><td>global % local ≠ 0, or local too large</td></tr>
+<tr><td>−1001</td><td>CL_PLATFORM_NOT_FOUND_KHR</td><td>No OpenCL driver installed</td></tr>
+</table></div>
+
+<h2 id="build">Build commands</h2>
+<div class="table-wrap"><table>
+<tr><th>System</th><th>Command</th></tr>
+<tr><td>Linux (gcc / clang)</td><td><code>gcc -std=c99 -O2 prog.c -o prog -lOpenCL -lm</code></td></tr>
+<tr><td>macOS</td><td><code>clang -std=c99 -O2 -DCL_SILENCE_DEPRECATION prog.c -o prog -framework OpenCL</code></td></tr>
+<tr><td>Windows (MSVC)</td><td><code>cl /O2 /I "%OCL_ROOT%\include" prog.c /link /LIBPATH:"%OCL_ROOT%\lib" OpenCL.lib</code></td></tr>
+<tr><td>CMake</td><td><code>find_package(OpenCL REQUIRED)</code> + <code>target_link_libraries(prog OpenCL::OpenCL)</code></td></tr>
+<tr><td>Check devices</td><td><code>clinfo -l</code></td></tr>
+</table></div>

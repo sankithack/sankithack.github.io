@@ -1,0 +1,4 @@
+Using device: cpu--0xd0c (OpenCL 3.0 PoCL HSTR: cpu-aarch64-unknown-linux-gnu-(null))
+Computing reference on the CPU (N = 512)...
+matmul_naive    130.48 ms     2.06 GFLOP/s  correct
+matmul_tiled     95.30 ms     2.82 GFLOP/s  correct

@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>12. Performance basics · OpenCL from Zero</title>
+<meta name="description" content="Profiling with events, coalesced memory access, choosing work-group sizes and avoiding branch divergence.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b63c9'/%3E%3Ctext x='16' y='21' font-family='monospace' font-weight='700' font-size='13' fill='white' text-anchor='middle'%3ECL%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="../css/site.css">
+<script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
+</head>
+<body data-root="../" data-page="m12">
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="layout">
+<aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
+<div class="main">
+<header class="topbar"></header>
+<main id="main" class="content wide">
+<p class="kicker">Module 12</p>
+<h1>Performance basics</h1>
+<p class="lede">A correct kernel is step one. This module covers the handful of rules that account for most of the speed difference between a slow kernel and a fast one, and how to measure which rule you are breaking.</p>
+
+<section class="goals">
+<h2>You will learn</h2>
+<ul>
+<li>How to time commands precisely with profiling events.</li>
+<li>Whether a kernel is limited by memory or by arithmetic.</li>
+<li>Coalesced memory access, work-group size choice, and branch divergence.</li>
+</ul>
+</section>
+
+<h2 id="measure">Rule 0: measure</h2>
+<p>Guessing about performance is almost always wrong. OpenCL can time every command on the device’s own clock:</p>
+<ol>
+<li>Create the queue with <code>CL_QUEUE_PROFILING_ENABLE</code>.</li>
+<li>Ask each <code>clEnqueue…</code> for an event.</li>
+<li>After it completes, read its timestamps (nanoseconds) with <code>clGetEventProfilingInfo</code>.</li>
+</ol>
+<div data-code data-file="common/clu.h" data-lines="234-242" data-notes="clu-time"></div>
+<div class="table-wrap"><table>
+<tr><th>Timestamp</th><th>Meaning</th></tr>
+<tr><td><code>CL_PROFILING_COMMAND_QUEUED</code></td><td>The host enqueued the command</td></tr>
+<tr><td><code>CL_PROFILING_COMMAND_SUBMIT</code></td><td>The runtime sent it to the device</td></tr>
+<tr><td><code>CL_PROFILING_COMMAND_START</code></td><td>The device started executing it</td></tr>
+<tr><td><code>CL_PROFILING_COMMAND_END</code></td><td>The device finished it</td></tr>
+</table></div>
+<div class="callout tip">
+<p class="callout-title">Tips for honest timings</p>
+<ul>
+<li>Time transfers <b>and</b> kernels. The total is what your user waits for.</li>
+<li>Run once to warm up (first launches pay for lazy allocation and caching), then take the best or median of several runs. <code>perf.c</code> takes the best of 5.</li>
+<li>Report useful units: GB/s for memory-bound kernels, GFLOP/s for compute-bound ones. Compare with the device’s peak.</li>
+<li>Vendor profilers show much more (memory throughput, occupancy, stalls): NVIDIA Nsight Compute, AMD Radeon GPU Profiler, Intel VTune.</li>
+</ul>
+</div>
+
+<h2 id="bound">Memory-bound or compute-bound?</h2>
+<p><b>Arithmetic intensity</b> = floating-point operations ÷ bytes moved to or from global memory.</p>
+<ul>
+<li>Vector add: 1 addition per 12 bytes (two reads, one write) ≈ 0.08 FLOP/byte. Hopelessly <b>memory-bound</b>: its speed is set by bandwidth, not arithmetic.</li>
+<li>Tiled matrix multiply: reuse raises the intensity to many FLOPs per byte, so it can become <b>compute-bound</b>.</li>
+</ul>
+<p>A typical GPU can do about 30–50 FLOPs in the time it reads one 4-byte float from global memory. So <b>most kernels are memory-bound</b>, and the most important optimizations are about memory: transfer less, read in the friendliest pattern, and reuse what you’ve read.</p>
+
+<h2 id="coalescing">Rule 1: coalesced memory access</h2>
+<p>Global memory is read in whole <b>segments</b> (typically 32–128 bytes). When the work-items of a SIMD group read <b>consecutive addresses</b>, the hardware merges their requests into a few segments. That is <b>coalescing</b>. Scattered or strided addresses waste most of every segment fetched.</p>
+<div data-anim="coalesce"></div>
+<p>The usual culprit is 2D data indexed the wrong way round. In a row-major matrix, walking <b>along a row</b> is contiguous and walking <b>down a column</b> is strided:</p>
+<pre data-code data-lang="c" data-title="good vs bad indexing (inside a 2D kernel)">
+int x = get_global_id(0);   // neighbouring work-items differ in x
+int y = get_global_id(1);
+float good = in[y * width + x];   // neighbours read neighbours: coalesced
+float bad  = in[x * width + y];   // neighbours are 'width' floats apart: strided
+</pre>
+<p>When an algorithm genuinely needs a strided pattern (a matrix transpose, for example), read a tile <b>coalesced</b> into <code>__local</code> memory and do the strided reads from there.</p>
+
+<h2 id="wgsize">Rule 2: choose sensible work-group sizes</h2>
+<ul>
+<li>Use a <b>multiple of the SIMD width</b> (32 on NVIDIA, 32 or 64 on AMD, 8–32 on Intel). Otherwise some lanes of every SIMD group sit idle. The device tells you: <code>clGetKernelWorkGroupInfo(kernel, device, CL_KERNEL_PREFERRED_WORK_GROUP_SIZE_MULTIPLE, …)</code>.</li>
+<li><b>64–256</b> is the sweet spot for most 1D kernels; <b>16×16</b> or <b>32×8</b> for 2D.</li>
+<li>Very small groups (1, 2, 4) waste the hardware. Very large ones that use lots of local memory or registers lower <b>occupancy</b> (how many groups fit on a compute unit), and with it the GPU’s ability to hide memory latency.</li>
+<li>Launch <b>plenty of work-items</b> in total: tens of thousands or more, so every compute unit has several groups to switch between.</li>
+<li>If you don’t use local memory or barriers, <code>NULL</code> (driver’s choice) is often fine. Measure!</li>
+</ul>
+<pre data-code data-lang="c" data-title="asking the device and kernel for guidance">
+size_t max_wg, multiple;
+clGetKernelWorkGroupInfo(kernel, device, CL_KERNEL_WORK_GROUP_SIZE, sizeof max_wg, &max_wg, NULL);
+clGetKernelWorkGroupInfo(kernel, device, CL_KERNEL_PREFERRED_WORK_GROUP_SIZE_MULTIPLE,
+                         sizeof multiple, &multiple, NULL);
+printf("this kernel: up to %zu work-items per group, best in multiples of %zu\n", max_wg, multiple);
+</pre>
+
+<h2 id="divergence">Rule 3: avoid branch divergence</h2>
+<p>Work-items in a SIMD group share one instruction stream. If they disagree at an <code>if</code>, the hardware runs <b>both</b> paths, with the lanes that didn’t take each path switched off.</p>
+<div data-anim="divergence"></div>
+<ul>
+<li>Arrange work so <b>neighbouring work-items make the same decision</b>. A branch on <code>get_group_id</code> never diverges inside a group.</li>
+<li>Short branches are cheap: the compiler often turns them into <code>select()</code> with no branch at all.</li>
+<li>Bounds checks like <code>if (i &lt; n)</code> diverge only in the last group, so they’re practically free.</li>
+<li>Loops with work-item-dependent trip counts diverge too: the group runs as long as its slowest member.</li>
+</ul>
+
+<h2 id="more">More rules of thumb</h2>
+<div class="table-wrap"><table>
+<tr><th>Rule</th><th>Why</th></tr>
+<tr><td>Transfer less, and keep data on the device</td><td>PCIe is 10–100× slower than device memory (Module 7)</td></tr>
+<tr><td>Reuse data through <code>__local</code> memory</td><td>Turns repeated global reads into cheap local reads (tiled matmul: 4–16× fewer global reads)</td></tr>
+<tr><td>Use vector loads (<code>float4</code>, <code>vload4</code>)</td><td>Wider, fewer memory instructions; helps CPUs and some GPUs</td></tr>
+<tr><td>Do more work per work-item when work-items are tiny</td><td>Amortizes per-work-item overhead (e.g. each work-item sums 8 elements before a reduction)</td></tr>
+<tr><td>Avoid contended atomics</td><td>Conflicting atomics serialize; aggregate in local memory first</td></tr>
+<tr><td>Consider <code>-cl-fast-relaxed-math</code> / <code>native_*</code></td><td>Faster math when you can accept lower precision</td></tr>
+<tr><td>Batch small launches</td><td>Each enqueue has microseconds of overhead</td></tr>
+<tr><td>Build programs once</td><td>Compilation takes milliseconds to seconds</td></tr>
+</table></div>
+
+<h2 id="example">Example: measuring the rules</h2>
+<p><code>perf.c</code> times kernels that differ only in access pattern, branching or work-group size.</p>
+<div data-code data-file="08_perf/perf.cl"></div>
+<div data-code data-file="08_perf/perf.c" data-class="tall"></div>
+<p>Output on our test machine (PoCL on a 4-core Arm CPU):</p>
+<div data-code data-file="08_perf/sample_output.txt" data-lang="text" data-class="short"></div>
+<p>Even on a CPU, the strided copy is <b>10× slower</b> and a work-group size of 1 is <b>9× slower</b>. Divergence costs only 10% here because a CPU device has narrow SIMD lanes and can turn small branches into selects. On a GPU expect divergence to cost close to 2× for this kernel. Run it on your own hardware: the point is to see the numbers, not to memorize ours.</p>
+
+<div class="quiz" data-quiz="m12">
+<h2>Quiz</h2>
+<div class="q" data-answer="1"><p class="q-text">1. What must you do before reading <code>CL_PROFILING_COMMAND_START/END</code> from an event?</p>
+<ul><li>Nothing</li><li>Create the queue with <code>CL_QUEUE_PROFILING_ENABLE</code>, and wait until the command has completed</li><li>Call <code>clFlush</code></li></ul>
+<div class="why">Without the queue property you get <code>CL_PROFILING_INFO_NOT_AVAILABLE</code>, and timestamps exist only once the command has finished.</div></div>
+<div class="q" data-answer="0"><p class="q-text">2. Which access pattern is coalesced (x = <code>get_global_id(0)</code>, row-major data)?</p>
+<ul><li><code>data[y * width + x]</code></li><li><code>data[x * width + y]</code></li><li><code>data[x * 32]</code></li></ul>
+<div class="why">Neighbouring work-items differ in x, so x must index the contiguous dimension.</div></div>
+<div class="q" data-answer="2"><p class="q-text">3. Vector addition does 1 FLOP per 12 bytes. It is…</p>
+<ul><li>compute-bound</li><li>limited by the number of compute units</li><li>memory-bound: its speed depends on bandwidth</li></ul>
+<div class="why">Its arithmetic intensity is tiny, so the memory system is the bottleneck.</div></div>
+<div class="q" data-answer="1"><p class="q-text">4. Which work-group size is usually the worst choice on a GPU?</p>
+<ul><li>128</li><li>3</li><li>256</li></ul>
+<div class="why">Not a multiple of the SIMD width (32/64): most lanes of every SIMD group would sit idle.</div></div>
+<div class="q" data-answer="0"><p class="q-text">5. <code>if (get_local_id(0) % 2 == 0) { A } else { B }</code> on a GPU costs roughly…</p>
+<ul><li>time(A) + time(B), because both sides run with half the lanes masked</li><li>max(time(A), time(B))</li><li>time(A) / 2</li></ul>
+<div class="why">Even and odd lanes sit in the same SIMD group, so both paths execute one after the other.</div></div>
+</div>
+</main>
+</div>
+</div>
+<div class="scrim"></div>
+<script src="../js/glossary-data.js"></script>
+<script src="../js/code-data.js"></script>
+<script src="../js/notes.js"></script>
+<script src="../js/code.js"></script>
+<script src="../js/stepper.js"></script>
+<script src="../js/anims/perfviz.js"></script>
+<script src="../js/core.js"></script>
+</body>
+</html>

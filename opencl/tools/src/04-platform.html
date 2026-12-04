@@ -1,0 +1,140 @@
+<!--meta
+title: 4. Platform model
+page: m04
+out: modules/04-platform.html
+desc: OpenCL's view of the hardware: host, platforms, devices, compute units and processing elements.
+-->
+<p class="kicker">Module 4</p>
+<h1>The platform model</h1>
+<p class="lede">OpenCL describes every computer with the same simple picture: one host, and devices made of compute units made of processing elements. Learn this picture and every piece of hardware looks alike.</p>
+
+<section class="goals">
+<h2>You will learn</h2>
+<ul>
+<li>The five words of the platform model: host, platform, device, compute unit, processing element.</li>
+<li>How those words map onto real NVIDIA, AMD, Intel and CPU hardware.</li>
+<li>How to discover and choose a device in code.</li>
+</ul>
+</section>
+
+<h2 id="picture">The picture</h2>
+<figure class="diagram">
+<svg viewBox="0 0 640 300" role="img" aria-label="Platform model: a host connected to devices, each device containing compute units, each containing processing elements">
+  <rect x="10" y="100" width="120" height="100" rx="10" style="fill:var(--a-host)"/>
+  <text x="70" y="140" text-anchor="middle" style="fill:#fff;font-weight:700;font-size:15px">HOST</text>
+  <text x="70" y="160" text-anchor="middle" style="fill:#fff;font-size:11px">CPU + RAM</text>
+  <text x="70" y="176" text-anchor="middle" style="fill:#fff;font-size:11px">runs your C code</text>
+  <path d="M130 120 L170 60" style="stroke:var(--muted);stroke-width:2.5"/><path d="M130 180 L170 240" style="stroke:var(--muted);stroke-width:2.5"/>
+  <rect x="160" y="8" width="472" height="160" rx="12" style="fill:none;stroke:var(--a-dev);stroke-width:2.5"/>
+  <text x="172" y="28" style="font-weight:700;fill:var(--a-dev);font-size:13px">DEVICE (e.g. a GPU)</text>
+  <g font-size="11">
+    <rect x="176" y="40" width="140" height="116" rx="8" style="fill:var(--surface-2);stroke:var(--a-local);stroke-width:2"/>
+    <text x="186" y="56" style="font-weight:700;fill:var(--a-local)">Compute unit 0</text>
+    <rect x="328" y="40" width="140" height="116" rx="8" style="fill:var(--surface-2);stroke:var(--a-local);stroke-width:2"/>
+    <text x="338" y="56" style="font-weight:700;fill:var(--a-local)">Compute unit 1</text>
+    <text x="490" y="100" style="fill:var(--muted);font-size:20px">…</text>
+    <rect x="516" y="40" width="104" height="116" rx="8" style="fill:var(--surface-2);stroke:var(--a-local);stroke-width:2"/>
+    <text x="524" y="56" style="font-weight:700;fill:var(--a-local)">Compute unit N</text>
+  </g>
+  <g style="fill:var(--a-priv)">
+    <rect x="186" y="66" width="26" height="22" rx="3"/><rect x="216" y="66" width="26" height="22" rx="3"/><rect x="246" y="66" width="26" height="22" rx="3"/><rect x="276" y="66" width="26" height="22" rx="3"/>
+    <rect x="186" y="92" width="26" height="22" rx="3"/><rect x="216" y="92" width="26" height="22" rx="3"/><rect x="246" y="92" width="26" height="22" rx="3"/><rect x="276" y="92" width="26" height="22" rx="3"/>
+    <rect x="338" y="66" width="26" height="22" rx="3"/><rect x="368" y="66" width="26" height="22" rx="3"/><rect x="398" y="66" width="26" height="22" rx="3"/><rect x="428" y="66" width="26" height="22" rx="3"/>
+    <rect x="338" y="92" width="26" height="22" rx="3"/><rect x="368" y="92" width="26" height="22" rx="3"/><rect x="398" y="92" width="26" height="22" rx="3"/><rect x="428" y="92" width="26" height="22" rx="3"/>
+    <rect x="526" y="66" width="26" height="22" rx="3"/><rect x="556" y="66" width="26" height="22" rx="3"/><rect x="586" y="66" width="26" height="22" rx="3"/>
+    <rect x="526" y="92" width="26" height="22" rx="3"/><rect x="556" y="92" width="26" height="22" rx="3"/><rect x="586" y="92" width="26" height="22" rx="3"/>
+  </g>
+  <text x="186" y="134" style="fill:var(--a-priv);font-size:10.5px;font-weight:700">■ = processing element</text>
+  <text x="338" y="134" style="fill:var(--muted);font-size:10.5px">all PEs of a CU share</text>
+  <text x="338" y="148" style="fill:var(--muted);font-size:10.5px">its local memory</text>
+  <rect x="160" y="190" width="472" height="100" rx="12" style="fill:none;stroke:var(--a-dev);stroke-width:2.5;stroke-dasharray:6 4"/>
+  <text x="172" y="212" style="font-weight:700;fill:var(--a-dev);font-size:13px">another DEVICE (e.g. the CPU itself, or an FPGA)</text>
+  <text x="172" y="234" style="fill:var(--muted);font-size:12px">A host can drive several devices at once, from one or more platforms.</text>
+  <text x="172" y="254" style="fill:var(--muted);font-size:12px">On a CPU device, a compute unit is roughly a core (or hardware thread)</text>
+  <text x="172" y="272" style="fill:var(--muted);font-size:12px">and processing elements are its SIMD lanes.</text>
+</svg>
+<figcaption>The OpenCL platform model. The same picture describes a phone GPU, a data-center GPU, a laptop CPU and an FPGA.</figcaption>
+</figure>
+
+<dl class="glossary" style="margin-top:0">
+<dt>Host</dt><dd>The CPU running your ordinary C program. It is in charge: it finds devices, allocates memory, and sends them work. The host never runs kernels itself; it just orchestrates.</dd>
+<dt>Platform</dt><dd>One vendor’s OpenCL implementation, i.e. one installed driver, such as “NVIDIA CUDA”, “AMD Accelerated Parallel Processing”, “Intel(R) OpenCL Graphics” or “Portable Computing Language”. Handle type: <code>cl_platform_id</code>.</dd>
+<dt>Device</dt><dd>A piece of hardware the platform can run kernels on: a GPU, a CPU, an accelerator. Handle type: <code>cl_device_id</code>.</dd>
+<dt>Compute unit (CU)</dt><dd>An independent cluster inside the device, with its own scheduler and a small fast <b>local memory</b>. One work-group runs on one compute unit (Module 6). A big GPU has 20 to 150+ of them.</dd>
+<dt>Processing element (PE)</dt><dd>The simplest arithmetic lane inside a compute unit. Each <b>work-item</b> executes on a processing element. PEs of the same CU execute in lock-step SIMD groups.</dd>
+</dl>
+
+<h2 id="real">What these are on real hardware</h2>
+<div class="table-wrap"><table>
+<tr><th>Vendor / device</th><th>OpenCL “compute unit”</th><th>OpenCL “processing element”</th><th>SIMD group size</th></tr>
+<tr><td>NVIDIA GPU</td><td>Streaming Multiprocessor (SM)</td><td>CUDA core</td><td>32 (a “warp”)</td></tr>
+<tr><td>AMD GPU</td><td>Compute Unit (CU) / Work-Group Processor</td><td>Stream processor</td><td>32 or 64 (a “wavefront”)</td></tr>
+<tr><td>Intel GPU</td><td>Xe-core / sub-slice (driver-dependent)</td><td>Vector engine lane</td><td>8, 16 or 32</td></tr>
+<tr><td>Arm Mali GPU</td><td>Shader core</td><td>Execution engine lane</td><td>8 to 16</td></tr>
+<tr><td>CPU (PoCL, Intel)</td><td>A core or hardware thread</td><td>A SIMD (vector) lane</td><td>4 to 16 (SSE/AVX/NEON width)</td></tr>
+</table></div>
+<div class="callout mistake">
+<p class="callout-title">Common mistake</p>
+<p>Comparing devices by <code>CL_DEVICE_MAX_COMPUTE_UNITS</code>. Vendors count compute units differently (one reports SMs, another reports Xe-cores, a CPU reports threads), and units differ enormously in width. It tells you how many work-groups can run side by side, not how fast the device is.</p>
+</div>
+
+<h2 id="discover">Discovering platforms and devices in code</h2>
+<p>Discovery is always the same two steps: <b>platforms first, then the devices of each platform</b>. Here is the core of <code>devices.c</code>:</p>
+<div data-code data-file="00_devices/devices.c" data-lines="19-48" data-notes="00_devices/devices.c"></div>
+<p><code>clGetDeviceIDs</code> takes a <b>device type</b> filter:</p>
+<div class="table-wrap"><table>
+<tr><th>Constant</th><th>Meaning</th></tr>
+<tr><td><code>CL_DEVICE_TYPE_GPU</code></td><td>Graphics processors only</td></tr>
+<tr><td><code>CL_DEVICE_TYPE_CPU</code></td><td>The host CPU exposed as an OpenCL device</td></tr>
+<tr><td><code>CL_DEVICE_TYPE_ACCELERATOR</code></td><td>FPGAs, DSPs and other dedicated accelerators</td></tr>
+<tr><td><code>CL_DEVICE_TYPE_DEFAULT</code></td><td>Whatever the platform considers its default device</td></tr>
+<tr><td><code>CL_DEVICE_TYPE_ALL</code></td><td>Every device of the platform</td></tr>
+</table></div>
+<p>Once you have a <code>cl_device_id</code>, <code>clGetDeviceInfo</code> answers questions about it. These are the properties you will use most:</p>
+<div class="table-wrap"><table>
+<tr><th>Query</th><th>Type</th><th>Why you care</th></tr>
+<tr><td><code>CL_DEVICE_NAME</code>, <code>CL_DEVICE_VENDOR</code></td><td>char[]</td><td>Show the user what you picked</td></tr>
+<tr><td><code>CL_DEVICE_MAX_COMPUTE_UNITS</code></td><td>cl_uint</td><td>How many work-groups can run at once (roughly)</td></tr>
+<tr><td><code>CL_DEVICE_MAX_WORK_GROUP_SIZE</code></td><td>size_t</td><td>Upper limit for your local size (often 256 or 1024)</td></tr>
+<tr><td><code>CL_DEVICE_GLOBAL_MEM_SIZE</code></td><td>cl_ulong</td><td>Total device memory</td></tr>
+<tr><td><code>CL_DEVICE_MAX_MEM_ALLOC_SIZE</code></td><td>cl_ulong</td><td>Largest single buffer (often ¼ of global memory)</td></tr>
+<tr><td><code>CL_DEVICE_LOCAL_MEM_SIZE</code></td><td>cl_ulong</td><td>Local memory per work-group, e.g. 32 or 64 KiB</td></tr>
+<tr><td><code>CL_DEVICE_VERSION</code>, <code>CL_DEVICE_OPENCL_C_VERSION</code></td><td>char[]</td><td>Which features you can use</td></tr>
+</table></div>
+
+<h2 id="choose">Choosing a device</h2>
+<p>Real programs should let the user choose, but a sensible default is “the first GPU, otherwise anything”. That’s what the helper in <code>clu.h</code> does, and every example from Module 6 onwards uses it:</p>
+<div data-code data-file="common/clu.h" data-lines="159-193" data-notes="clu-pick"></div>
+<div class="callout tip">
+<p class="callout-title">Tip</p>
+<p>All our examples accept <code>CLU_DEVICE=cpu</code> in the environment to force a CPU device, e.g. <code>CLU_DEVICE=cpu ./matmul</code>. Comparing the same kernel on CPU and GPU is a great way to build intuition.</p>
+</div>
+
+<h2 id="host-device">Host and device: who does what</h2>
+<div class="table-wrap"><table>
+<tr><th>The host (your C program)…</th><th>The device (running kernels)…</th></tr>
+<tr><td>discovers platforms and devices</td><td>executes kernel instances (work-items) in parallel</td></tr>
+<tr><td>creates contexts, queues, buffers, programs</td><td>reads and writes buffers in its memory</td></tr>
+<tr><td>copies data to and from the device</td><td>cannot call host functions, use <code>malloc</code> or open files</td></tr>
+<tr><td>decides when work runs (enqueue) and waits for it</td><td>cannot start work on its own (in OpenCL 1.2)</td></tr>
+</table></div>
+<div class="callout version">
+<p class="callout-title">OpenCL 2.x / 3.0</p>
+<p>OpenCL 2.0 added <b>device-side enqueue</b> (a kernel can launch kernels) and <b>shared virtual memory</b> (host and device can share pointers). In 3.0 both are optional features: check <code>CL_DEVICE_DEVICE_ENQUEUE_CAPABILITIES</code> and <code>CL_DEVICE_SVM_CAPABILITIES</code> before relying on them.</p>
+</div>
+
+<div class="quiz" data-quiz="m04">
+<h2>Quiz</h2>
+<div class="q" data-answer="1"><p class="q-text">1. What is an OpenCL <b>platform</b>?</p>
+<ul><li>A physical GPU</li><li>One vendor’s installed OpenCL implementation (driver), which exposes one or more devices</li><li>The operating system</li></ul>
+<div class="why">A platform is an implementation such as NVIDIA’s or PoCL. Devices belong to platforms.</div></div>
+<div class="q" data-answer="2"><p class="q-text">2. Put these in order from largest to smallest.</p>
+<ul><li>processing element → compute unit → device</li><li>compute unit → device → processing element</li><li>device → compute unit → processing element</li></ul>
+<div class="why">A device contains compute units, and each compute unit contains processing elements.</div></div>
+<div class="q" data-answer="0"><p class="q-text">3. On an NVIDIA GPU, an OpenCL compute unit corresponds to…</p>
+<ul><li>a Streaming Multiprocessor (SM)</li><li>a single CUDA core</li><li>the whole GPU</li></ul>
+<div class="why">An SM is the cluster with its own scheduler and shared memory: the compute unit. A CUDA core is a processing element.</div></div>
+<div class="q" data-answer="1"><p class="q-text">4. Which call tells you the largest work-group size a device supports?</p>
+<ul><li><code>clGetPlatformInfo(…, CL_PLATFORM_VERSION, …)</code></li><li><code>clGetDeviceInfo(…, CL_DEVICE_MAX_WORK_GROUP_SIZE, …)</code></li><li><code>clGetDeviceIDs(…, CL_DEVICE_TYPE_ALL, …)</code></li></ul>
+<div class="why">Device limits come from <code>clGetDeviceInfo</code>. Exceeding this limit makes a launch fail with <code>CL_INVALID_WORK_GROUP_SIZE</code>.</div></div>
+</div>

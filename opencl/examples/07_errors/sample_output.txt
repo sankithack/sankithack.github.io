@@ -1,0 +1,30 @@
+Using device: cpu--0xd0c (OpenCL 3.0 PoCL HSTR: cpu-aarch64-unknown-linux-gnu-(null))
+
+1) Building a kernel with a syntax error:
+  clBuildProgram(-DBREAK_IT)                       -> CL_BUILD_PROGRAM_FAILURE (-11)
+  --- build log ---
+error: <kernel source>:10:31: expected ';' after expression
+error: <kernel source>:10:25: use of undeclared identifier 'factor'
+Device cpu--0xd0c failed to build the program
+
+  -----------------
+
+2) Misspelling the kernel name:
+  clCreateKernel("doubleIt")                       -> CL_INVALID_KERNEL_NAME (-46)
+
+3) Launching before setting all kernel arguments:
+  clEnqueueNDRangeKernel (no args set)             -> CL_INVALID_KERNEL_ARGS (-52)
+
+4) Passing the wrong argument size:
+  clSetKernelArg(0, sizeof(int), &buf)             -> CL_INVALID_ARG_SIZE (-51)
+  clSetKernelArg(5, ...) on a 2-arg kernel         -> CL_INVALID_ARG_INDEX (-49)
+
+5) Global size 1000 with local size 64 (1000 % 64 != 0):
+  clEnqueueNDRangeKernel(global 1000, local 64)    -> CL_INVALID_WORK_GROUP_SIZE (-54)
+  fixed: global rounded up to 1024                 -> CL_SUCCESS (0)
+
+6) Reading past the end of a buffer:
+  clEnqueueReadBuffer(2x the buffer size)          -> CL_INVALID_VALUE (-30)
+  fixed: correct size read OK
+
+All mistakes demonstrated.

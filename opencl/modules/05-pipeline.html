@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>5. The OpenCL pipeline · OpenCL from Zero</title>
+<meta name="description" content="The 13 host API calls of every OpenCL program, from getting a platform to releasing resources, animated line by line.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b63c9'/%3E%3Ctext x='16' y='21' font-family='monospace' font-weight='700' font-size='13' fill='white' text-anchor='middle'%3ECL%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="../css/site.css">
+<script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
+</head>
+<body data-root="../" data-page="m05">
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="layout">
+<aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
+<div class="main">
+<header class="topbar"></header>
+<main id="main" class="content wide">
+<p class="kicker">Module 5</p>
+<h1>The OpenCL pipeline, step by step</h1>
+<p class="lede">Every OpenCL program, from “hello world” to a physics engine, follows the same 13 steps on the host. Learn them once, in order, and every OpenCL program becomes readable.</p>
+
+<section class="goals">
+<h2>You will learn</h2>
+<ul>
+<li>The 13 host API calls, in order, and the object each one creates.</li>
+<li>How data and commands get from your C program to the device and back.</li>
+<li>How to read, build and run a complete program: <code>vector_add.c</code>.</li>
+</ul>
+</section>
+
+<h2 id="overview">The 13 steps at a glance</h2>
+<div class="table-wrap"><table>
+<tr><th>#</th><th>Step</th><th>API call</th><th>Creates / does</th></tr>
+<tr><td>1</td><td>Get a platform</td><td><code>clGetPlatformIDs</code></td><td><code>cl_platform_id</code></td></tr>
+<tr><td>2</td><td>Get a device</td><td><code>clGetDeviceIDs</code></td><td><code>cl_device_id</code></td></tr>
+<tr><td>3</td><td>Create a context</td><td><code>clCreateContext</code></td><td><code>cl_context</code></td></tr>
+<tr><td>4</td><td>Create a command queue</td><td><code>clCreateCommandQueue</code></td><td><code>cl_command_queue</code></td></tr>
+<tr><td>5</td><td>Create buffers</td><td><code>clCreateBuffer</code></td><td><code>cl_mem</code></td></tr>
+<tr><td>6</td><td>Create a program from source</td><td><code>clCreateProgramWithSource</code></td><td><code>cl_program</code></td></tr>
+<tr><td>7</td><td>Build the program</td><td><code>clBuildProgram</code></td><td>device machine code</td></tr>
+<tr><td>8</td><td>Create a kernel</td><td><code>clCreateKernel</code></td><td><code>cl_kernel</code></td></tr>
+<tr><td>9</td><td>Set kernel arguments</td><td><code>clSetKernelArg</code></td><td>binds buffers and values</td></tr>
+<tr><td>10</td><td>Copy inputs to the device</td><td><code>clEnqueueWriteBuffer</code></td><td>host → device transfer</td></tr>
+<tr><td>11</td><td>Launch the kernel</td><td><code>clEnqueueNDRangeKernel</code></td><td>runs N work-items</td></tr>
+<tr><td>12</td><td>Copy results back</td><td><code>clEnqueueReadBuffer</code></td><td>device → host transfer</td></tr>
+<tr><td>13</td><td>Release resources</td><td><code>clRelease*</code></td><td>frees everything</td></tr>
+</table></div>
+<p>Steps 1–9 are <b>setup</b>: done once, even if you launch the kernel a million times. Steps 10–12 are the <b>work</b>. Step 13 is cleanup. The <a href="../cheatsheet.html">cheat sheet</a> has all of them on one page.</p>
+
+<h2 id="animation">Watch it happen</h2>
+<p>Press <b>Play</b> (or <b>Step</b>, or use the ← → keys after clicking inside). The matching lines of the real host program light up on the left, and the object each call creates appears in the diagram on the right.</p>
+<div data-anim="pipeline"></div>
+
+<h2 id="steps">Each step in detail</h2>
+
+<h3 id="s1">1–2. Platform and device: find the hardware</h3>
+<pre data-code data-lang="c" data-title="signatures">
+cl_int clGetPlatformIDs(cl_uint num_entries, cl_platform_id *platforms, cl_uint *num_platforms);
+cl_int clGetDeviceIDs(cl_platform_id platform, cl_device_type type,
+                      cl_uint num_entries, cl_device_id *devices, cl_uint *num_devices);
+</pre>
+<p>You met these in Module 4. They don’t allocate anything; they just hand you <b>handles</b>, small opaque values that identify things inside the driver. Every OpenCL object type (<code>cl_context</code>, <code>cl_mem</code>, …) is such a handle.</p>
+
+<h3 id="s3">3. Context: the container</h3>
+<pre data-code data-lang="c" data-title="signature">
+cl_context clCreateContext(const cl_context_properties *properties, cl_uint num_devices,
+                           const cl_device_id *devices,
+                           void (CL_CALLBACK *pfn_notify)(const char *, const void *, size_t, void *),
+                           void *user_data, cl_int *errcode_ret);
+</pre>
+<p>A <b>context</b> groups devices together with everything you create for them. Buffers created in a context can be used by any of its devices; objects from different contexts can never be mixed. Most programs create exactly one context. Notice the pattern: functions that <em>create</em> something return the object and report errors through the last argument, <code>&amp;err</code>.</p>
+
+<h3 id="s4">4. Command queue: the to-do list</h3>
+<pre data-code data-lang="c" data-title="signature (OpenCL 1.2)">
+cl_command_queue clCreateCommandQueue(cl_context context, cl_device_id device,
+                                      cl_command_queue_properties properties, cl_int *errcode_ret);
+</pre>
+<p>The host never calls the device directly. It <b>enqueues</b> commands (copy this buffer, run that kernel) into a queue, and the device works through them in the background. That’s why most work functions are named <code>clEnqueue…</code>. One queue talks to one device. Properties: <code>0</code> for a plain in-order queue, <code>CL_QUEUE_PROFILING_ENABLE</code> to time commands, <code>CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE</code> to allow reordering (Module 9).</p>
+<div class="callout version">
+<p class="callout-title">OpenCL 2.0+</p>
+<p><code>clCreateCommandQueue</code> is deprecated in 2.0 in favour of <code>clCreateCommandQueueWithProperties(context, device, props_array, &amp;err)</code>, which takes a zero-terminated list like <code>{CL_QUEUE_PROPERTIES, CL_QUEUE_PROFILING_ENABLE, 0}</code>. The 1.2 function still works everywhere; with <code>CL_TARGET_OPENCL_VERSION 120</code> you get no warnings.</p>
+</div>
+
+<h3 id="s5">5. Buffers: memory on the device</h3>
+<pre data-code data-lang="c" data-title="signature">
+cl_mem clCreateBuffer(cl_context context, cl_mem_flags flags, size_t size,
+                      void *host_ptr, cl_int *errcode_ret);
+</pre>
+<p>A <b>buffer</b> is a block of the device’s global memory, <code>size</code> bytes long. The most useful flags:</p>
+<div class="table-wrap"><table>
+<tr><th>Flag</th><th>Meaning</th></tr>
+<tr><td><code>CL_MEM_READ_ONLY</code> / <code>WRITE_ONLY</code> / <code>READ_WRITE</code></td><td>How <b>kernels</b> will access it (a promise that helps the driver)</td></tr>
+<tr><td><code>CL_MEM_COPY_HOST_PTR</code></td><td>Create the buffer <em>and</em> copy <code>size</code> bytes from <code>host_ptr</code> into it, which saves a write call</td></tr>
+<tr><td><code>CL_MEM_USE_HOST_PTR</code></td><td>Use the host memory itself as storage (can avoid copies on integrated GPUs)</td></tr>
+<tr><td><code>CL_MEM_ALLOC_HOST_PTR</code></td><td>Let the driver allocate host-accessible memory (for fast mapping)</td></tr>
+</table></div>
+
+<h3 id="s6">6–7. Program: compile the kernel source at run time</h3>
+<pre data-code data-lang="c" data-title="signatures">
+cl_program clCreateProgramWithSource(cl_context context, cl_uint count, const char **strings,
+                                     const size_t *lengths, cl_int *errcode_ret);
+cl_int clBuildProgram(cl_program program, cl_uint num_devices, const cl_device_id *device_list,
+                      const char *options, void (CL_CALLBACK *pfn_notify)(cl_program, void *),
+                      void *user_data);
+</pre>
+<p>The kernel source is just a C string; we load it from <code>vector_add.cl</code>. <code>clBuildProgram</code> runs the device’s compiler. Options work like compiler flags: <code>-D NAME=value</code> to define macros, <code>-cl-fast-relaxed-math</code> for faster but less exact math, <code>-Werror</code>. If the kernel has an error, the call returns <code>CL_BUILD_PROGRAM_FAILURE</code>, and the <b>build log</b> tells you why (Module 11).</p>
+<div class="callout tip">
+<p class="callout-title">Tip</p>
+<p>You can also embed the kernel as a string literal in the C file, which is handy for single-file tools. Keeping it in a separate <code>.cl</code> file gives you syntax highlighting and lets you edit the kernel without recompiling the host.</p>
+</div>
+
+<h3 id="s8">8–9. Kernel and arguments</h3>
+<pre data-code data-lang="c" data-title="signatures">
+cl_kernel clCreateKernel(cl_program program, const char *kernel_name, cl_int *errcode_ret);
+cl_int clSetKernelArg(cl_kernel kernel, cl_uint arg_index, size_t arg_size, const void *arg_value);
+</pre>
+<p>A <b>kernel</b> object is one <code>__kernel</code> function from the program plus the argument values for its next launch. Arguments are set <b>by position</b>. For a buffer, pass <code>sizeof(cl_mem)</code> and a <em>pointer to the handle</em>; for a number, its size and a pointer to it. Arguments keep their values between launches, so you only re-set the ones that change.</p>
+<div class="callout mistake">
+<p class="callout-title">Common mistake</p>
+<p>Passing the handle instead of its address: <code>clSetKernelArg(k, 0, sizeof(cl_mem), buf_a)</code> is wrong, <code>&amp;buf_a</code> is right. Also: the size must match the kernel’s parameter type exactly. Passing a <code>size_t</code> (8 bytes) for an <code>int</code> parameter (4 bytes) gives <code>CL_INVALID_ARG_SIZE</code>.</p>
+</div>
+
+<h3 id="s10">10–12. Write, run, read</h3>
+<pre data-code data-lang="c" data-title="signatures">
+cl_int clEnqueueWriteBuffer(cl_command_queue queue, cl_mem buffer, cl_bool blocking_write,
+                            size_t offset, size_t size, const void *ptr,
+                            cl_uint num_events_in_wait_list, const cl_event *event_wait_list,
+                            cl_event *event);
+cl_int clEnqueueNDRangeKernel(cl_command_queue queue, cl_kernel kernel, cl_uint work_dim,
+                              const size_t *global_work_offset, const size_t *global_work_size,
+                              const size_t *local_work_size,
+                              cl_uint num_events_in_wait_list, const cl_event *event_wait_list,
+                              cl_event *event);
+cl_int clEnqueueReadBuffer(cl_command_queue queue, cl_mem buffer, cl_bool blocking_read,
+                           size_t offset, size_t size, void *ptr,
+                           cl_uint num_events_in_wait_list, const cl_event *event_wait_list,
+                           cl_event *event);
+</pre>
+<p>All three <b>enqueue</b> a command. The last three arguments are always the same: an <b>event wait list</b> (commands that must finish first) and an optional output <b>event</b> for this command. We pass <code>0, NULL, NULL</code> for now; Module 9 uses them.</p>
+<ul>
+<li><b>Blocking</b> (<code>CL_TRUE</code>): the call returns only when the copy is complete. <b>Non-blocking</b> (<code>CL_FALSE</code>): it returns immediately, and you must not touch the host array until you know the copy finished.</li>
+<li><code>clEnqueueNDRangeKernel</code> is always non-blocking: it returns as soon as the launch is queued. <code>work_dim</code> = 1, 2 or 3; <code>global_work_size</code> = how many work-items; <code>local_work_size</code> = work-group size, or <code>NULL</code> to let the driver choose (Module 6).</li>
+<li>Because the queue is <b>in-order</b>, the blocking read at the end automatically waits for the kernel, which waited for the writes.</li>
+</ul>
+
+<h3 id="s13">13. Release</h3>
+<p>Every <code>clCreate…</code> is paired with a <code>clRelease…</code>: <code>clReleaseMemObject</code>, <code>clReleaseKernel</code>, <code>clReleaseProgram</code>, <code>clReleaseCommandQueue</code>, <code>clReleaseContext</code>. OpenCL objects are <b>reference-counted</b>; release decrements the count and frees the object when it reaches zero. Leaking buffers in a loop is a classic way to run out of device memory.</p>
+
+<h2 id="full">The complete program</h2>
+<p>Here is all of <code>vector_add.c</code>. It is deliberately self-contained (no helper header) so every step is visible. Click any line with a ● for an explanation.</p>
+<div data-code data-file="01_vector_add/vector_add.c" data-class="tall"></div>
+<p>And the kernel it loads:</p>
+<div data-code data-file="01_vector_add/vector_add.cl"></div>
+
+<h3 id="run">Build and run it</h3>
+<div class="tabs" data-default-os="auto">
+<div class="tab-panel" data-tab="Linux">
+<pre data-code data-lang="sh" data-title="terminal">
+cd examples/01_vector_add
+gcc -std=c99 -O2 vector_add.c -o vector_add -lOpenCL -lm
+./vector_add
+</pre></div>
+<div class="tab-panel" data-tab="Windows">
+<pre data-code data-lang="bat" data-title="x64 Native Tools Command Prompt">
+cd examples\01_vector_add
+cl /O2 /I "%OCL_ROOT%\include" vector_add.c /link /LIBPATH:"%OCL_ROOT%\lib" OpenCL.lib
+vector_add.exe
+</pre></div>
+<div class="tab-panel" data-tab="macOS">
+<pre data-code data-lang="sh" data-title="Terminal">
+cd examples/01_vector_add
+clang -std=c99 -O2 -DCL_SILENCE_DEPRECATION vector_add.c -o vector_add -framework OpenCL
+./vector_add
+</pre></div>
+</div>
+<p>Expected output (device name will differ):</p>
+<div data-code data-file="01_vector_add/sample_output.txt" data-lang="text" data-class="short"></div>
+
+<div class="callout tip">
+<p class="callout-title">Experiment</p>
+<p>Break things on purpose to learn the error codes: misspell <code>"vector_add"</code> in <code>clCreateKernel</code> (you’ll get <code>-46</code>), delete a semicolon in the <code>.cl</code> file (the build log appears), or set argument 3 with <code>sizeof(size_t)</code> (<code>-51</code>).</p>
+</div>
+
+<div class="quiz" data-quiz="m05">
+<h2>Quiz</h2>
+<div class="q" data-answer="2"><p class="q-text">1. Which object does everything else (buffers, programs, queues) belong to?</p>
+<ul><li>The platform</li><li>The command queue</li><li>The context</li></ul>
+<div class="why">The context is the container. Buffers, programs and queues are all created inside a context.</div></div>
+<div class="q" data-answer="0"><p class="q-text">2. Which call compiles the OpenCL C source for the device?</p>
+<ul><li><code>clBuildProgram</code></li><li><code>clCreateProgramWithSource</code></li><li><code>clCreateKernel</code></li></ul>
+<div class="why"><code>clCreateProgramWithSource</code> only wraps the text. <code>clBuildProgram</code> runs the compiler. <code>clCreateKernel</code> then picks one function out of the built program.</div></div>
+<div class="q" data-answer="1"><p class="q-text">3. What is wrong with <code>clSetKernelArg(k, 0, sizeof(cl_mem), buf);</code>?</p>
+<ul><li>Nothing</li><li>It must pass a pointer to the handle: <code>&amp;buf</code></li><li>Buffers are passed with <code>clEnqueueWriteBuffer</code>, not as arguments</li></ul>
+<div class="why"><code>arg_value</code> is a pointer to the data to copy into the argument slot. For a buffer, that data is the <code>cl_mem</code> handle, so you pass its address.</div></div>
+<div class="q" data-answer="2"><p class="q-text">4. After <code>clEnqueueNDRangeKernel</code> returns, is the kernel finished?</p>
+<ul><li>Yes, it always blocks</li><li>Yes, if the global size is small</li><li>Not necessarily: it only queues the launch. A later blocking read (in an in-order queue), <code>clFinish</code> or an event wait tells you it’s done</li></ul>
+<div class="why">Kernel launches are asynchronous. The host keeps going while the device works.</div></div>
+<div class="q" data-answer="1"><p class="q-text">5. You want to launch the same kernel 100 times on new data. Which steps repeat?</p>
+<ul><li>All 13</li><li>Only write, set changed args, launch, read (10–12, maybe 9)</li><li>Only the build</li></ul>
+<div class="why">Platform, device, context, queue, buffers, program, build and kernel are set up once. Building a program can take far longer than running it, so never rebuild in a loop.</div></div>
+</div>
+</main>
+</div>
+</div>
+<div class="scrim"></div>
+<script src="../js/glossary-data.js"></script>
+<script src="../js/code-data.js"></script>
+<script src="../js/notes.js"></script>
+<script src="../js/code.js"></script>
+<script src="../js/stepper.js"></script>
+<script src="../js/anims/pipeline.js"></script>
+<script src="../js/core.js"></script>
+</body>
+</html>

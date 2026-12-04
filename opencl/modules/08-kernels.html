@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>8. Writing kernels · OpenCL from Zero</title>
+<meta name="description" content="OpenCL C syntax, qualifiers, built-in functions and vector types, with complete kernels.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b63c9'/%3E%3Ctext x='16' y='21' font-family='monospace' font-weight='700' font-size='13' fill='white' text-anchor='middle'%3ECL%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="../css/site.css">
+<script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
+</head>
+<body data-root="../" data-page="m08">
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="layout">
+<aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
+<div class="main">
+<header class="topbar"></header>
+<main id="main" class="content">
+<p class="kicker">Module 8</p>
+<h1>Writing kernels in OpenCL C</h1>
+<p class="lede">Kernels are written in OpenCL C: the C you already know, with a few additions for parallel hardware and a few things taken away. This module covers what’s different.</p>
+
+<section class="goals">
+<h2>You will learn</h2>
+<ul>
+<li>The anatomy of a kernel and the rules for its arguments.</li>
+<li>Qualifiers: <code>__kernel</code>, the address spaces, and attributes.</li>
+<li>The most useful built-in functions.</li>
+<li>Vector types like <code>float4</code> and <code>uchar4</code>, and conversions.</li>
+</ul>
+</section>
+
+<h2 id="execution">What a kernel does when it runs</h2>
+<p>A kernel is the body of a loop, run once per work-item. Watch 32 work-items run the vector-add kernel while a CPU loops through the same 32 elements. Change the number of lanes to see the effect.</p>
+<div data-anim="cpugpu"></div>
+
+<h2 id="anatomy">Anatomy of a kernel</h2>
+<div data-code data-file="01_vector_add/vector_add.cl"></div>
+<ul>
+<li><b><code>__kernel</code></b> marks a function the host can launch with <code>clCreateKernel</code>. It must return <code>void</code>: results go to memory.</li>
+<li><b>Pointer arguments</b> must say which memory they point to: <code>__global</code>, <code>__constant</code> or <code>__local</code>.</li>
+<li><b>Value arguments</b> (<code>n</code>) are copied from the host by <code>clSetKernelArg</code> and are the same for every work-item.</li>
+<li>The body uses <b>built-in functions</b> (<code>get_global_id</code>) to find its own element.</li>
+<li>Kernels can call ordinary helper functions you write in the same program. Those are inlined.</li>
+</ul>
+
+<h2 id="c-diff">OpenCL C vs C99</h2>
+<div class="table-wrap"><table>
+<tr><th>Added</th><th>Removed (in OpenCL C 1.2)</th></tr>
+<tr><td>Address space qualifiers (<code>__global</code>, <code>__local</code>…)</td><td>Recursion</td></tr>
+<tr><td>Vector types (<code>float4</code>, <code>int8</code>, <code>uchar16</code>…)</td><td>Function pointers</td></tr>
+<tr><td>Hundreds of built-in math, geometry and work-item functions</td><td>Variable-length arrays, <code>malloc</code>/<code>free</code></td></tr>
+<tr><td>Image and sampler types</td><td>The C standard library (no <code>stdio.h</code>, <code>string.h</code>…), though <code>printf</code> exists since 1.2</td></tr>
+<tr><td>Synchronization (<code>barrier</code>) and atomics</td><td><code>double</code>, unless the device supports the <code>cl_khr_fp64</code> extension</td></tr>
+</table></div>
+
+<h3 id="types">Scalar types and their host twins</h3>
+<p>Kernel and host must agree on the size of every argument. The headers define matching host types:</p>
+<div class="table-wrap"><table>
+<tr><th>Kernel type</th><th>Host type</th><th>Size</th></tr>
+<tr><td><code>char</code> / <code>uchar</code></td><td><code>cl_char</code> / <code>cl_uchar</code></td><td>8 bit</td></tr>
+<tr><td><code>short</code> / <code>ushort</code></td><td><code>cl_short</code> / <code>cl_ushort</code></td><td>16 bit</td></tr>
+<tr><td><code>int</code> / <code>uint</code></td><td><code>cl_int</code> / <code>cl_uint</code></td><td>32 bit (always, unlike C)</td></tr>
+<tr><td><code>long</code> / <code>ulong</code></td><td><code>cl_long</code> / <code>cl_ulong</code></td><td>64 bit (always)</td></tr>
+<tr><td><code>float</code></td><td><code>cl_float</code></td><td>32 bit</td></tr>
+<tr><td><code>double</code></td><td><code>cl_double</code></td><td>64 bit (optional)</td></tr>
+<tr><td><code>float4</code></td><td><code>cl_float4</code></td><td>128 bit</td></tr>
+</table></div>
+<div class="callout mistake">
+<p class="callout-title">Common mistake: size_t as a kernel argument</p>
+<p><code>size_t</code>, <code>bool</code> and <code>half</code> are <b>not allowed as kernel argument types</b>, because their size can differ between host and device. Use <code>uint</code> or <code>ulong</code> for sizes. (<code>size_t</code> is fine for variables <em>inside</em> the kernel.)</p>
+</div>
+<div class="callout mistake">
+<p class="callout-title">Common mistake: <code>1.0</code> instead of <code>1.0f</code></p>
+<p>An unsuffixed literal like <code>0.5</code> is a <code>double</code>. On devices without double support it fails to compile; on others it silently does slow double-precision math. Always write <code>0.5f</code>.</p>
+</div>
+
+<h2 id="qualifiers">Qualifiers</h2>
+<div class="table-wrap"><table>
+<tr><th>Qualifier</th><th>Applies to</th><th>Meaning</th></tr>
+<tr><td><code>__kernel</code> (or <code>kernel</code>)</td><td>function</td><td>An entry point the host can launch</td></tr>
+<tr><td><code>__global</code></td><td>pointer</td><td>Points into a buffer in global memory</td></tr>
+<tr><td><code>__constant</code></td><td>pointer, program-scope variable</td><td>Read-only, cached constant memory</td></tr>
+<tr><td><code>__local</code></td><td>pointer, kernel-scope array</td><td>Work-group shared memory</td></tr>
+<tr><td><code>__private</code></td><td>variable</td><td>Per-work-item (the default)</td></tr>
+<tr><td><code>__read_only</code> / <code>__write_only</code></td><td>image arguments</td><td>How the kernel accesses an <code>image2d_t</code></td></tr>
+<tr><td><code>__attribute__((reqd_work_group_size(X,Y,Z)))</code></td><td>kernel</td><td>Promise the exact work-group size, so the compiler can optimize</td></tr>
+<tr><td><code>const</code>, <code>restrict</code></td><td>pointer</td><td>Standard C: read-only, and no aliasing. Can help the optimizer</td></tr>
+</table></div>
+
+<h2 id="builtins">Built-in functions you’ll use most</h2>
+<div class="table-wrap"><table>
+<tr><th>Group</th><th>Examples</th></tr>
+<tr><td>Work-item</td><td><code>get_global_id</code>, <code>get_local_id</code>, <code>get_group_id</code>, <code>get_global_size</code>, <code>get_local_size</code>, <code>get_num_groups</code></td></tr>
+<tr><td>Math</td><td><code>sqrt</code>, <code>exp</code>, <code>log</code>, <code>pow</code>, <code>sin</code>, <code>cos</code>, <code>fabs</code>, <code>floor</code>, <code>fma</code>, <code>mad</code>; fast variants <code>native_sqrt</code>, <code>native_exp</code>…</td></tr>
+<tr><td>Common</td><td><code>clamp(x, lo, hi)</code>, <code>min</code>, <code>max</code>, <code>mix(a, b, t)</code>, <code>step</code>, <code>smoothstep</code>, <code>sign</code></td></tr>
+<tr><td>Geometric</td><td><code>dot</code>, <code>cross</code>, <code>length</code>, <code>distance</code>, <code>normalize</code> (on <code>float2/3/4</code>)</td></tr>
+<tr><td>Integer</td><td><code>abs</code>, <code>add_sat</code>, <code>mad24</code>, <code>mul24</code>, <code>popcount</code>, <code>rotate</code></td></tr>
+<tr><td>Relational</td><td><code>isnan</code>, <code>isinf</code>, <code>select(a, b, cond)</code>, <code>any</code>, <code>all</code></td></tr>
+<tr><td>Synchronization</td><td><code>barrier</code>, <code>mem_fence</code>, <code>atomic_add</code>, <code>atomic_inc</code>, <code>atomic_cmpxchg</code></td></tr>
+<tr><td>Memory</td><td><code>vload4</code>, <code>vstore4</code>, <code>async_work_group_copy</code></td></tr>
+<tr><td>Debug</td><td><code>printf</code> (OpenCL 1.2+)</td></tr>
+</table></div>
+<div class="callout tip">
+<p class="callout-title">Tip: <code>native_</code> functions</p>
+<p><code>native_sin</code>, <code>native_exp</code>, <code>native_divide</code>… use the hardware’s fastest approximation. They can be several times faster, with lower (implementation-defined) accuracy. They’re great for graphics-like work, risky for science. The build option <code>-cl-fast-relaxed-math</code> applies similar trade-offs program-wide.</p>
+</div>
+
+<h2 id="vectors">Vector types</h2>
+<p>OpenCL C has built-in vector types: a scalar type followed by 2, 3, 4, 8 or 16, like <code>float4</code>, <code>int2</code>, <code>uchar16</code>. Arithmetic works on every component at once, which maps well to SIMD hardware and makes code shorter.</p>
+<pre data-code data-lang="c" data-notes="m08-vec" data-title="vector_basics.cl (illustration)">
+__kernel void vector_basics(__global float4 *out)
+{
+    float4 a = (float4)(1.0f, 2.0f, 3.0f, 4.0f);   // vector literal
+    float4 b = (float4)(10.0f);                     // all four = 10
+    float4 c = a * b + 1.0f;                        // component-wise: (11, 21, 31, 41)
+
+    float  x = c.x;                                 // components: .x .y .z .w
+    float2 lo = c.lo;                               // (11, 21): also .hi .even .odd
+    float4 r = c.wzyx;                              // swizzle: reversed
+    float  s = c.s3;                                // numeric index .s0 ... .sF
+
+    float  d = dot(a, a);                           // 1 + 4 + 9 + 16 = 30
+    int4   m = isgreater(a, (float4)(2.5f));        // (0, 0, -1, -1): true is -1 in vectors
+    float4 pick = select(a, b, m);                  // (1, 2, 10, 10)
+
+    out[get_global_id(0)] = r + pick + (float4)(x + lo.y + s + d);
+}
+</pre>
+<h3 id="conversions">Conversions</h3>
+<p>OpenCL C doesn’t allow implicit conversions between vector types. Use the explicit <code>convert_</code> functions, which also let you pick <b>saturation</b> (<code>_sat</code>: clamp to the target range instead of wrapping) and a <b>rounding mode</b> (<code>_rte</code> nearest even, <code>_rtz</code> toward zero, <code>_rtp</code>, <code>_rtn</code>):</p>
+<pre data-code data-lang="c" data-title="conversions (inside a kernel)">
+uchar4 pixel = (uchar4)(200, 100, 50, 255);
+float4 f     = convert_float4(pixel);            // (200.0, 100.0, 50.0, 255.0)
+uchar  g     = convert_uchar_sat_rte(f.x * 1.5f); // 300.0 -> 255, rounded to nearest
+int4   bits  = as_int4(f);                       // reinterpret the bytes, no conversion
+</pre>
+<div class="callout mistake">
+<p class="callout-title">Common mistake: default float → int rounding</p>
+<p>Plain <code>convert_uchar(f)</code> or <code>(uchar)f</code> <b>truncates</b> toward zero, and out-of-range values are undefined. For pixels you almost always want <code>convert_uchar_sat_rte</code>. With plain truncation, the pixel check in <code>image.c</code> (which rounds to nearest on the CPU) would be off by one for many pixels.</p>
+</div>
+
+<h2 id="example">Complete example: image kernels with vector types</h2>
+<p><code>image.cl</code> contains three real kernels. <code>grayscale</code> loads a whole RGBA pixel as one <code>uchar4</code> and converts it with <code>convert_float4</code>; <code>box_blur</code> uses <code>clamp</code> for edge handling; <code>convolve3x3</code> reads its weights from <code>__constant</code> memory. The host program is in Module 10.</p>
+<div data-code data-file="05_image/image.cl"></div>
+
+<h3 id="vadd4">A vectorized vector add</h3>
+<p>The same addition, four floats per work-item. With a quarter as many work-items, each doing a 128-bit load, this can be faster on CPUs and some GPUs. Measure it!</p>
+<pre data-code data-lang="c" data-notes="m08-vadd4" data-title="vector_add4.cl (illustration)">
+// n4 = number of float4 elements = n / 4 (the host makes n a multiple of 4)
+__kernel void vector_add4(__global const float4 *a,
+                          __global const float4 *b,
+                          __global float4 *c,
+                          const unsigned int n4)
+{
+    size_t i = get_global_id(0);
+    if (i < n4)
+        c[i] = a[i] + b[i];          // four additions in one statement
+}
+</pre>
+
+<h2 id="printf">Debugging with printf</h2>
+<p>Since OpenCL 1.2, kernels can call <code>printf</code>. The output appears after the kernel finishes (at <code>clFinish</code> or a blocking read). Print from just one work-item, or you will get a million lines:</p>
+<pre data-code data-lang="c" data-title="printf in a kernel">
+if (get_global_id(0) == 0)
+    printf("n = %u, first value = %f\n", n, a[0]);
+</pre>
+<p>For vectors, use the <code>v4</code> length modifier: <code>printf("%v4f\n", my_float4);</code>.</p>
+
+<div class="callout version">
+<p class="callout-title">OpenCL 2.x / 3.0 kernel languages</p>
+<p>OpenCL C 2.0 added a generic address space, C11-style atomics and pipes. Since 2021 the <b>C++ for OpenCL</b> language (built on C++17) is supported by the Clang compiler and compiled to SPIR-V, giving templates and classes in kernels. Everything in this module is valid OpenCL C 1.2, 2.0 and 3.0.</p>
+</div>
+
+<div class="quiz" data-quiz="m08">
+<h2>Quiz</h2>
+<div class="q" data-answer="1"><p class="q-text">1. Which kernel argument declaration is <b>not</b> allowed?</p>
+<ul><li><code>__global float *data</code></li><li><code>size_t n</code></li><li><code>__local int *scratch</code></li></ul>
+<div class="why"><code>size_t</code> can have different sizes on host and device, so it isn’t allowed as an argument type. Use <code>uint</code> or <code>ulong</code>.</div></div>
+<div class="q" data-answer="2"><p class="q-text">2. What is <code>(float4)(1.0f, 2.0f, 3.0f, 4.0f).wzyx</code>?</p>
+<ul><li>(1, 2, 3, 4)</li><li>10</li><li>(4, 3, 2, 1)</li></ul>
+<div class="why">A swizzle reorders components: w, z, y, x = 4, 3, 2, 1.</div></div>
+<div class="q" data-answer="0"><p class="q-text">3. You want the gray value 254.6 stored as 255 in a <code>uchar</code>, and 300.0 stored as 255. Which function?</p>
+<ul><li><code>convert_uchar_sat_rte</code></li><li><code>convert_uchar</code></li><li><code>(uchar)</code> cast</li></ul>
+<div class="why"><code>_sat</code> clamps to 0–255 and <code>_rte</code> rounds to nearest. A plain conversion truncates 254.6 to 254, and 300 is undefined.</div></div>
+<div class="q" data-answer="1"><p class="q-text">4. Which is allowed in OpenCL C 1.2 kernels?</p>
+<ul><li>A recursive function</li><li><code>printf</code></li><li><code>malloc</code></li></ul>
+<div class="why"><code>printf</code> is a 1.2 built-in. Recursion and dynamic allocation aren’t allowed.</div></div>
+<div class="q" data-answer="2"><p class="q-text">5. Why write <code>0.5f</code> instead of <code>0.5</code> in a kernel?</p>
+<ul><li>It looks nicer</li><li><code>0.5</code> is a syntax error</li><li><code>0.5</code> is a double: it may fail to compile on devices without double support, or be slow</li></ul>
+<div class="why">Unsuffixed floating-point literals are doubles in C. The <code>f</code> suffix keeps the math in single precision.</div></div>
+</div>
+</main>
+</div>
+</div>
+<div class="scrim"></div>
+<script src="../js/glossary-data.js"></script>
+<script src="../js/code-data.js"></script>
+<script src="../js/notes.js"></script>
+<script src="../js/code.js"></script>
+<script src="../js/stepper.js"></script>
+<script src="../js/anims/cpugpu.js"></script>
+<script src="../js/core.js"></script>
+</body>
+</html>

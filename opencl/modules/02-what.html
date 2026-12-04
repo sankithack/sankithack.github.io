@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2. What is OpenCL? · OpenCL from Zero</title>
+<meta name="description" content="What OpenCL is, its history and versions, where it runs, and how it compares with CUDA, Vulkan compute and SYCL.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b63c9'/%3E%3Ctext x='16' y='21' font-family='monospace' font-weight='700' font-size='13' fill='white' text-anchor='middle'%3ECL%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="../css/site.css">
+<script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
+</head>
+<body data-root="../" data-page="m02">
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="layout">
+<aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
+<div class="main">
+<header class="topbar"></header>
+<main id="main" class="content">
+<p class="kicker">Module 2</p>
+<h1>What is OpenCL?</h1>
+<p class="lede">OpenCL is a free, open standard for writing one program that runs on many kinds of processors: GPUs from any vendor, CPUs, FPGAs and more.</p>
+
+<section class="goals">
+<h2>You will learn</h2>
+<ul>
+<li>The two halves of OpenCL: the host API and the kernel language.</li>
+<li>Where OpenCL came from, which version to target, and why we use 1.2.</li>
+<li>How it relates to CUDA, Vulkan compute and SYCL.</li>
+</ul>
+</section>
+
+<h2 id="two-parts">Two parts: a C library and a kernel language</h2>
+<p><b>OpenCL</b> (Open Computing Language) is maintained by the <b>Khronos Group</b>, the same industry consortium behind OpenGL, Vulkan and SYCL. An OpenCL program always has two pieces:</p>
+<ol>
+<li><b>Host code</b>: an ordinary C or C++ program that runs on the CPU. It calls the <b>OpenCL API</b> (functions like <code>clGetPlatformIDs</code>, <code>clCreateBuffer</code>, <code>clEnqueueNDRangeKernel</code>) to find devices, move data and launch work.</li>
+<li><b>Kernel code</b>: small functions written in <b>OpenCL C</b> (C99 plus a few extras) that run on the <b>device</b>, the GPU or other accelerator. The host hands this source text to the driver, which compiles it <em>at run time</em> for whatever device is present.</li>
+</ol>
+<p>That run-time compilation is what makes OpenCL portable: the same <code>.cl</code> file is compiled into NVIDIA, AMD, Intel or Arm machine code on the user’s machine.</p>
+
+<figure class="diagram">
+<svg viewBox="0 0 640 250" role="img" aria-label="Your program links to the ICD loader, which dispatches to vendor drivers for each device">
+  <rect x="220" y="10" width="200" height="40" rx="8" style="fill:var(--a-host)"/>
+  <text x="320" y="35" text-anchor="middle" style="fill:#fff;font-weight:700;font-size:13px">your host program (C)</text>
+  <path d="M320 50 V70" style="stroke:var(--muted);stroke-width:2"/>
+  <rect x="170" y="70" width="300" height="40" rx="8" style="fill:var(--surface-2);stroke:var(--accent);stroke-width:2"/>
+  <text x="320" y="88" text-anchor="middle" style="fill:var(--text);font-weight:700;font-size:13px">ICD loader</text>
+  <text x="320" y="103" text-anchor="middle" style="fill:var(--muted);font-size:11px">libOpenCL.so / OpenCL.dll: finds installed drivers</text>
+  <g style="stroke:var(--muted);stroke-width:2"><path d="M220 110 L90 140"/><path d="M290 110 L250 140"/><path d="M350 110 L400 140"/><path d="M420 110 L555 140"/></g>
+  <g font-size="12" font-weight="700" text-anchor="middle">
+    <rect x="20" y="140" width="140" height="40" rx="8" style="fill:var(--surface);stroke:var(--a-dev);stroke-width:2"/><text x="90" y="165" style="fill:var(--a-dev)">NVIDIA driver</text>
+    <rect x="180" y="140" width="140" height="40" rx="8" style="fill:var(--surface);stroke:var(--a-dev);stroke-width:2"/><text x="250" y="165" style="fill:var(--a-dev)">AMD / Intel driver</text>
+    <rect x="340" y="140" width="130" height="40" rx="8" style="fill:var(--surface);stroke:var(--a-dev);stroke-width:2"/><text x="405" y="165" style="fill:var(--a-dev)">PoCL (CPU)</text>
+    <rect x="490" y="140" width="130" height="40" rx="8" style="fill:var(--surface);stroke:var(--a-dev);stroke-width:2"/><text x="555" y="165" style="fill:var(--a-dev)">FPGA vendor</text>
+  </g>
+  <g style="stroke:var(--muted);stroke-width:2"><path d="M90 180 V200"/><path d="M250 180 V200"/><path d="M405 180 V200"/><path d="M555 180 V200"/></g>
+  <g font-size="12" text-anchor="middle" style="fill:var(--text)">
+    <rect x="40" y="200" width="100" height="34" rx="6" style="fill:var(--a-mem);opacity:.85"/><text x="90" y="222" style="fill:#fff">GPU</text>
+    <rect x="200" y="200" width="100" height="34" rx="6" style="fill:var(--a-mem);opacity:.85"/><text x="250" y="222" style="fill:#fff">GPU</text>
+    <rect x="355" y="200" width="100" height="34" rx="6" style="fill:var(--a-mem);opacity:.85"/><text x="405" y="222" style="fill:#fff">CPU</text>
+    <rect x="505" y="200" width="100" height="34" rx="6" style="fill:var(--a-mem);opacity:.85"/><text x="555" y="222" style="fill:#fff">FPGA</text>
+  </g>
+</svg>
+<figcaption>Your program links against one small library, the <b>ICD loader</b> (Installable Client Driver). It discovers every vendor’s driver installed on the machine and forwards each call to the right one.</figcaption>
+</figure>
+
+<h2 id="history">A short history</h2>
+<div class="table-wrap"><table>
+<tr><th>Year</th><th>Version</th><th>What changed</th></tr>
+<tr><td>2008</td><td>1.0</td><td>Apple proposes a vendor-neutral GPU compute language; Khronos publishes OpenCL 1.0 with AMD, Intel, NVIDIA, Arm and others.</td></tr>
+<tr><td>2010</td><td>1.1</td><td>3-component vectors, sub-buffers, user events.</td></tr>
+<tr><td>2011</td><td><b>1.2</b></td><td>Separate compile/link, built-in kernels, device partitioning. <b>The most widely supported version, and the one this course targets.</b></td></tr>
+<tr><td>2013</td><td>2.0</td><td>Shared virtual memory (SVM), kernels launching kernels, pipes, a generic address space.</td></tr>
+<tr><td>2015–17</td><td>2.1, 2.2</td><td>Kernels as <b>SPIR-V</b> (a portable binary format), sub-groups, a C++ kernel language.</td></tr>
+<tr><td>2018</td><td>(none)</td><td>Apple <b>deprecates</b> OpenCL in macOS 10.14 in favour of its own Metal API. It still works, frozen at 1.2.</td></tr>
+<tr><td>2020+</td><td><b>3.0</b></td><td>A reset: OpenCL 1.2 functionality becomes the mandatory core and all 2.x features become <b>optional</b>, queryable per device. Updated regularly since.</td></tr>
+</table></div>
+
+<div class="callout version">
+<p class="callout-title">Why we target OpenCL 1.2</p>
+<p>Every OpenCL device made in the last decade (NVIDIA, AMD, Intel, Arm Mali, Qualcomm Adreno, Apple, PoCL on any CPU) runs 1.2 code. And because OpenCL 3.0 made exactly the 1.2 feature set mandatory, <b>valid 1.2 code is also valid 3.0 code</b>. Throughout the course, purple boxes like this one point out where 2.x and 3.0 differ.</p>
+</div>
+
+<h2 id="where">Where does OpenCL run?</h2>
+<div class="table-wrap"><table>
+<tr><th>Device type</th><th>Examples</th><th>Notes</th></tr>
+<tr><td>Discrete GPUs</td><td>NVIDIA GeForce/RTX/data-center, AMD Radeon/Instinct, Intel Arc</td><td>Highest throughput; data crosses the PCIe bus.</td></tr>
+<tr><td>Integrated GPUs</td><td>Intel UHD/Iris Xe, AMD APUs, Apple M-series</td><td>Share system RAM with the CPU, so transfers can be cheap or free.</td></tr>
+<tr><td>Mobile/embedded GPUs</td><td>Arm Mali, Qualcomm Adreno, Imagination PowerVR</td><td>OpenCL is a major compute API on Android phones and embedded boards.</td></tr>
+<tr><td>CPUs</td><td>Any x86 or Arm CPU via PoCL, Intel’s CPU runtime, AMD’s legacy SDK</td><td>Great for learning and debugging; uses every core plus SIMD.</td></tr>
+<tr><td>FPGAs and accelerators</td><td>Intel (Altera) FPGAs, AMD (Xilinx) FPGAs, DSPs</td><td>Kernels are compiled ahead of time into hardware circuits.</td></tr>
+</table></div>
+
+<h2 id="compare">OpenCL vs CUDA vs Vulkan compute vs SYCL</h2>
+<p>You will meet these names constantly. They solve the same problem: running data-parallel code on accelerators. They differ in who controls them, what hardware they run on, and how much code you have to write.</p>
+<div class="table-wrap"><table>
+<tr><th></th><th>OpenCL</th><th>CUDA</th><th>Vulkan compute</th><th>SYCL</th></tr>
+<tr><td>Owner</td><td>Khronos (open)</td><td>NVIDIA (proprietary)</td><td>Khronos (open)</td><td>Khronos (open)</td></tr>
+<tr><td>Hardware</td><td>GPUs of every vendor, CPUs, FPGAs</td><td>NVIDIA GPUs only</td><td>GPUs with Vulkan drivers</td><td>Depends on implementation (oneAPI DPC++, AdaptiveCpp): CPUs, GPUs, FPGAs</td></tr>
+<tr><td>Kernel language</td><td>OpenCL C (C99-based)</td><td>CUDA C++</td><td>GLSL/HLSL compiled to SPIR-V</td><td>Standard C++17 lambdas</td></tr>
+<tr><td>Source layout</td><td>Separate host and kernel source</td><td>Single source (<code>.cu</code>)</td><td>Separate shader files</td><td>Single source</td></tr>
+<tr><td>Setup code</td><td>Moderate (~13 calls)</td><td>Small</td><td>Large (hundreds of lines)</td><td>Small</td></tr>
+<tr><td>Best for</td><td>Portable compute, embedded, FPGAs, learning the model</td><td>Max performance and ecosystem on NVIDIA</td><td>Compute mixed with real-time graphics</td><td>Modern portable C++</td></tr>
+</table></div>
+<p>The concepts are almost identical across all four. Here is the same kernel in three of them, for comparison only:</p>
+<div class="tabs">
+<div class="tab-panel" data-tab="OpenCL C">
+<pre data-code data-lang="c" data-title="OpenCL C (this course)">
+__kernel void add(__global const float *a, __global const float *b,
+                  __global float *c, unsigned int n)
+{
+    size_t i = get_global_id(0);
+    if (i < n) c[i] = a[i] + b[i];
+}
+</pre></div>
+<div class="tab-panel" data-tab="CUDA">
+<pre data-code data-lang="c" data-title="CUDA (for comparison)">
+__global__ void add(const float *a, const float *b, float *c, unsigned int n)
+{
+    unsigned int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < n) c[i] = a[i] + b[i];
+}
+// launched with: add<<<num_blocks, block_size>>>(a, b, c, n);
+</pre></div>
+<div class="tab-panel" data-tab="SYCL">
+<pre data-code data-lang="c" data-title="SYCL 2020 (for comparison)">
+q.parallel_for(sycl::range<1>(n), [=](sycl::id<1> i) {
+    c[i] = a[i] + b[i];
+});
+</pre></div>
+</div>
+<div class="table-wrap"><table>
+<tr><th>OpenCL term</th><th>CUDA term</th><th>Meaning</th></tr>
+<tr><td>work-item</td><td>thread</td><td>one instance of the kernel</td></tr>
+<tr><td>work-group</td><td>thread block</td><td>a team of work-items that can share memory</td></tr>
+<tr><td>NDRange</td><td>grid</td><td>all the work-items of one launch</td></tr>
+<tr><td>local memory</td><td>shared memory</td><td>fast on-chip memory for one group</td></tr>
+<tr><td>private memory</td><td>registers / local memory</td><td>per-work-item variables</td></tr>
+<tr><td>compute unit</td><td>streaming multiprocessor (SM)</td><td>a cluster of processing lanes</td></tr>
+</table></div>
+
+<div class="callout mistake">
+<p class="callout-title">Common mistake</p>
+<p>Confusing OpenCL’s <b>local memory</b> with CUDA’s “local memory”. They are different things! OpenCL <code>__local</code> = CUDA <code>__shared__</code> (fast, shared by a group). CUDA’s “local memory” is per-thread spill space, closer to OpenCL’s private memory.</p>
+</div>
+
+<h2 id="why-learn">Why learn OpenCL today?</h2>
+<ul>
+<li><b>It runs nearly everywhere</b>: any GPU vendor, CPUs, phones, embedded boards, FPGAs.</li>
+<li><b>It shows the machinery</b>: you set up every step yourself, so you truly understand devices, queues, buffers and kernels. That understanding carries straight over to CUDA, SYCL, Metal and Vulkan.</li>
+<li><b>It’s still widely used</b>: image and video processing, scientific codes, mobile and automotive compute, and as a backend for higher-level tools.</li>
+</ul>
+<p>You can list the OpenCL platforms and devices on your machine with the first example program, <code>devices.c</code>, after the setup in Module 3. Here is what it printed on our test machine, which uses PoCL on an Arm CPU:</p>
+<div data-code data-file="00_devices/sample_output.txt" data-lang="text" data-class="short"></div>
+
+<div class="quiz" data-quiz="m02">
+<h2>Quiz</h2>
+<div class="q" data-answer="2"><p class="q-text">1. When is an OpenCL kernel usually compiled?</p>
+<ul><li>By gcc, together with the host program</li><li>Once, by the Khronos Group</li><li>At run time, by the device’s driver, from the source text</li></ul>
+<div class="why">The host passes the kernel source to <code>clCreateProgramWithSource</code> and <code>clBuildProgram</code> compiles it for the specific device present, which is the source of OpenCL’s portability.</div></div>
+<div class="q" data-answer="1"><p class="q-text">2. Why does this course target OpenCL 1.2?</p>
+<ul><li>Later versions are deprecated</li><li>It is supported by practically every device, and OpenCL 3.0 made exactly 1.2 the mandatory core</li><li>Only 1.2 supports GPUs</li></ul>
+<div class="why">1.2 is the universal baseline: valid 1.2 code also runs on 3.0 implementations, while 2.x features are optional.</div></div>
+<div class="q" data-answer="0"><p class="q-text">3. What is the ICD loader?</p>
+<ul><li>The small library your program links to, which finds installed vendor drivers and forwards calls to them</li><li>A tool that installs GPU drivers</li><li>The OpenCL C compiler</li></ul>
+<div class="why">The Installable Client Driver loader (<code>libOpenCL.so</code> / <code>OpenCL.dll</code>) lets several vendors’ implementations coexist on one machine.</div></div>
+<div class="q" data-answer="1"><p class="q-text">4. What is the CUDA name for an OpenCL <b>work-group</b>?</p>
+<ul><li>warp</li><li>thread block</li><li>grid</li></ul>
+<div class="why">work-item = thread, work-group = block, NDRange = grid. (A warp is the hardware’s SIMD group of 32 threads.)</div></div>
+<div class="q" data-answer="2"><p class="q-text">5. Which statement about OpenCL on macOS is correct?</p>
+<ul><li>It never existed on macOS</li><li>It was removed and no longer runs</li><li>Apple deprecated it in 2018; it still runs (version 1.2) but receives no new features</li></ul>
+<div class="why">Apple created OpenCL, then deprecated it in macOS 10.14 in favour of Metal. Existing 1.2 code still builds and runs, including on Apple Silicon.</div></div>
+</div>
+</main>
+</div>
+</div>
+<div class="scrim"></div>
+<script src="../js/glossary-data.js"></script>
+<script src="../js/code-data.js"></script>
+<script src="../js/notes.js"></script>
+<script src="../js/code.js"></script>
+<script src="../js/stepper.js"></script>
+<script src="../js/core.js"></script>
+</body>
+</html>

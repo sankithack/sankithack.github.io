@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>9. Synchronization · OpenCL from Zero</title>
+<meta name="description" content="Barriers, memory fences and atomics inside kernels; events, wait lists and in-order vs out-of-order queues on the host.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b63c9'/%3E%3Ctext x='16' y='21' font-family='monospace' font-weight='700' font-size='13' fill='white' text-anchor='middle'%3ECL%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="../css/site.css">
+<script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
+</head>
+<body data-root="../" data-page="m09">
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="layout">
+<aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
+<div class="main">
+<header class="topbar"></header>
+<main id="main" class="content wide">
+<p class="kicker">Module 9</p>
+<h1>Synchronization</h1>
+<p class="lede">Parallel work only gives correct answers if things happen in the right order. OpenCL has tools for ordering at two levels: <b>inside a kernel</b> (barriers, fences, atomics) and <b>between commands on the host</b> (queues and events).</p>
+
+<section class="goals">
+<h2>You will learn</h2>
+<ul>
+<li>What a race condition is, and how <code>barrier()</code> prevents it inside a work-group.</li>
+<li>What memory fences and atomics are for.</li>
+<li>How the host orders commands: blocking calls, <code>clFinish</code>, events and wait lists.</li>
+<li>The difference between in-order and out-of-order queues.</li>
+</ul>
+</section>
+
+<h2 id="race">The problem: race conditions</h2>
+<p>Suppose each work-item writes a value into local memory and then reads its <em>neighbour’s</em> value:</p>
+<pre data-code data-lang="c" data-title="buggy: missing barrier">
+__kernel void shift_left(__global const float *in, __global float *out, __local float *tmp)
+{
+    size_t lid = get_local_id(0), gid = get_global_id(0);
+    tmp[lid] = in[gid];
+    // BUG: the neighbour may not have written tmp[lid + 1] yet!
+    out[gid] = tmp[(lid + 1) % get_local_size(0)];
+}
+</pre>
+<p>Work-items don’t run in a guaranteed order, so sometimes the neighbour hasn’t written yet and we read garbage. That is a <b>race condition</b>: the result depends on timing. Races are nasty because the code often works on one device and fails on another, or fails once in a thousand runs.</p>
+
+<h2 id="barrier">barrier(): synchronize a work-group</h2>
+<p><code>barrier(flags)</code> is a meeting point: <b>no work-item in the group continues until every work-item in the group has reached it</b>, and memory writes made before it are visible after it.</p>
+<div data-anim="barrier"></div>
+<pre data-code data-lang="c" data-notes="m09-fixed" data-title="fixed: with a barrier">
+__kernel void shift_left(__global const float *in, __global float *out, __local float *tmp)
+{
+    size_t lid = get_local_id(0), gid = get_global_id(0);
+    tmp[lid] = in[gid];
+    barrier(CLK_LOCAL_MEM_FENCE);
+    out[gid] = tmp[(lid + 1) % get_local_size(0)];
+}
+</pre>
+<div class="table-wrap"><table>
+<tr><th>Flag</th><th>Guarantees visibility of</th></tr>
+<tr><td><code>CLK_LOCAL_MEM_FENCE</code></td><td>writes to <code>__local</code> memory, within the group (the common case)</td></tr>
+<tr><td><code>CLK_GLOBAL_MEM_FENCE</code></td><td>writes to <code>__global</code> memory, but only among work-items <b>of the same group</b></td></tr>
+<tr><td>both, OR-ed</td><td>both</td></tr>
+</table></div>
+<div class="callout mistake">
+<p class="callout-title">Common mistake: a barrier inside a branch</p>
+<p><code>if (lid &lt; 32) barrier(CLK_LOCAL_MEM_FENCE);</code> is <b>undefined behaviour</b>: the work-items that skip the barrier never arrive, so the others may wait forever (a hang) or the results are garbage. Every work-item of the group must execute the same barriers the same number of times. That’s why the reduction kernel keeps its barrier <em>outside</em> the <code>if (lid &lt; stride)</code>.</p>
+</div>
+<div class="callout mistake">
+<p class="callout-title">Common mistake: expecting a global barrier</p>
+<p><code>barrier()</code> synchronizes <b>one work-group</b>. There is no barrier across all work-groups inside a kernel, because groups may not even be running at the same time. To make all groups finish step 1 before any starts step 2, <b>end the kernel and launch another</b>: the boundary between two kernels in an in-order queue is a global barrier.</p>
+</div>
+
+<h2 id="fences">Memory fences</h2>
+<p>A <b>memory fence</b> (<code>mem_fence</code>, <code>read_mem_fence</code>, <code>write_mem_fence</code>) only guarantees <b>ordering</b>: this work-item’s memory operations before the fence happen before those after it. It does <em>not</em> make anyone wait. Barriers already include a fence, so as a beginner you rarely need a bare fence; it matters for advanced lock-free patterns with atomics.</p>
+
+<h2 id="atomics">Atomics</h2>
+<p>When many work-items must update the <em>same</em> location (a counter, a histogram bin), a normal <code>x = x + 1</code> loses updates: two work-items read 5, both write 6. An <b>atomic operation</b> does read-modify-write as one indivisible step:</p>
+<pre data-code data-lang="c" data-notes="m09-hist" data-title="histogram.cl (illustration)">
+__kernel void histogram(__global const uchar *pixels, const unsigned int n,
+                        __global int *bins)          // 256 bins, zeroed by the host
+{
+    size_t i = get_global_id(0);
+    if (i < n)
+        atomic_inc(&bins[pixels[i]]);                // safe even if many hit the same bin
+}
+</pre>
+<p>OpenCL 1.2 has 32-bit integer atomics on global and local memory: <code>atomic_add</code>, <code>atomic_sub</code>, <code>atomic_inc</code>, <code>atomic_dec</code>, <code>atomic_xchg</code>, <code>atomic_cmpxchg</code>, <code>atomic_min</code>, <code>atomic_max</code>, <code>atomic_and</code>, <code>atomic_or</code>, <code>atomic_xor</code>. They are correct but serialize conflicting updates. A good trick: build a per-group histogram in <code>__local</code> memory first, then add it to the global one, which means far fewer global atomics.</p>
+<div class="callout version">
+<p class="callout-title">OpenCL 2.0 / 3.0</p>
+<p>OpenCL C 2.0 added C11-style atomics (<code>atomic_int</code>, <code>atomic_fetch_add_explicit</code> with memory orders and scopes) and <code>work_group_barrier</code>. 64-bit atomics need the <code>cl_khr_int64_base_atomics</code> extension.</p>
+</div>
+
+<h2 id="host">Ordering on the host: queues and events</h2>
+<p>On the host side, the question is: when may a command start, and when can the host trust a result? You have four tools:</p>
+<div class="table-wrap"><table>
+<tr><th>Tool</th><th>What it does</th></tr>
+<tr><td><b>In-order queue</b> (default)</td><td>Each command starts after the previous one in the same queue finishes. Simple and safe.</td></tr>
+<tr><td><b>Blocking calls</b></td><td><code>clEnqueueReadBuffer(…, CL_TRUE, …)</code> returns only when the data is in host memory.</td></tr>
+<tr><td><b><code>clFinish(queue)</code></b></td><td>Blocks until every command in the queue is done. (<code>clFlush</code> just makes sure they’ve been submitted.)</td></tr>
+<tr><td><b>Events</b></td><td>Each <code>clEnqueue…</code> can output a <code>cl_event</code>. Pass events in another command’s <b>wait list</b> to make it wait, or call <code>clWaitForEvents</code> on the host.</td></tr>
+</table></div>
+<pre data-code data-lang="c" data-title="events: making one command wait for others">
+cl_event write_done, kernel_done;
+clEnqueueWriteBuffer(q, buf, CL_FALSE, 0, bytes, host, 0, NULL, &write_done);     // non-blocking
+clEnqueueNDRangeKernel(q, k, 1, NULL, &global, NULL, 1, &write_done, &kernel_done); // waits for the write
+clWaitForEvents(1, &kernel_done);                                                 // host waits here
+clReleaseEvent(write_done);
+clReleaseEvent(kernel_done);
+</pre>
+
+<h3 id="ooo">In-order vs out-of-order queues</h3>
+<p>Create a queue with <code>CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE</code> and the runtime may run commands in any order, or at the same time, as long as their event wait lists are satisfied. Independent work can overlap, but <b>you</b> now have to express every dependency with events.</p>
+<div data-anim="queues"></div>
+<div class="callout tip">
+<p class="callout-title">Tip</p>
+<p>Not every device supports out-of-order queues: check <code>CL_DEVICE_QUEUE_PROPERTIES</code>, as <code>events.c</code> does. A portable alternative for overlap is <b>two in-order queues</b> on the same device, e.g. one for copies and one for kernels, linked by events.</p>
+</div>
+
+<h2 id="example">Example: events.c</h2>
+<p>This program builds the dependency graph from the animation (two writes, two independent scales, an add and a read) using an out-of-order queue if available, then prints a <b>profiling timeline</b> from the events.</p>
+<div data-code data-file="06_events/events.c" data-class="tall"></div>
+<div data-code data-file="06_events/events.cl"></div>
+<p>Output on our PoCL CPU device. Notice that <b>scale A</b> and <b>scale B</b> start at almost the same moment (≈40.35 ms): they overlapped.</p>
+<div data-code data-file="06_events/sample_output.txt" data-lang="text" data-class="short"></div>
+
+<div class="quiz" data-quiz="m09">
+<h2>Quiz</h2>
+<div class="q" data-answer="2"><p class="q-text">1. What does <code>barrier(CLK_LOCAL_MEM_FENCE)</code> synchronize?</p>
+<ul><li>All work-items in the NDRange</li><li>The host and the device</li><li>All work-items in the same work-group</li></ul>
+<div class="why">Barriers are per work-group. For a global sync point, end the kernel and start another.</div></div>
+<div class="q" data-answer="0"><p class="q-text">2. Why is <code>if (lid == 0) barrier(CLK_LOCAL_MEM_FENCE);</code> a bug?</p>
+<ul><li>All work-items of the group must reach the same barrier; the others never arrive</li><li>The flag is wrong</li><li>Barriers can only be used in loops</li></ul>
+<div class="why">A barrier in divergent control flow is undefined behaviour and commonly hangs or corrupts results.</div></div>
+<div class="q" data-answer="1"><p class="q-text">3. 1,000 work-items each do <code>count = count + 1</code> on the same global int. What do you need?</p>
+<ul><li>A barrier</li><li>An atomic operation such as <code>atomic_inc(&amp;count)</code></li><li>A memory fence</li></ul>
+<div class="why">Concurrent read-modify-write loses updates. Atomics make each increment indivisible. Barriers don’t help across groups.</div></div>
+<div class="q" data-answer="2"><p class="q-text">4. In an <b>out-of-order</b> queue, how do you make a kernel wait for a write?</p>
+<ul><li>Enqueue the write first; order is preserved</li><li>Call <code>clFlush</code></li><li>Pass the write’s event in the kernel’s event wait list</li></ul>
+<div class="why">Out-of-order queues ignore enqueue order. Dependencies must be expressed with events (or a barrier/marker command).</div></div>
+<div class="q" data-answer="0"><p class="q-text">5. What does <code>clFinish(queue)</code> do?</p>
+<ul><li>Blocks the host until all commands in the queue have completed</li><li>Destroys the queue</li><li>Cancels all pending commands</li></ul>
+<div class="why"><code>clFinish</code> is a host-side wait for everything in the queue. <code>clReleaseCommandQueue</code> destroys it.</div></div>
+</div>
+</main>
+</div>
+</div>
+<div class="scrim"></div>
+<script src="../js/glossary-data.js"></script>
+<script src="../js/code-data.js"></script>
+<script src="../js/notes.js"></script>
+<script src="../js/code.js"></script>
+<script src="../js/stepper.js"></script>
+<script src="../js/anims/sync.js"></script>
+<script src="../js/core.js"></script>
+</body>
+</html>

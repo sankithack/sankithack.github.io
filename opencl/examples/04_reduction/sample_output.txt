@@ -1,0 +1,5 @@
+Using device: cpu--0xd0c (OpenCL 3.0 PoCL HSTR: cpu-aarch64-unknown-linux-gnu-(null))
+pass 1: 1000000 values -> 3907 partial sums
+pass 2: 3907 values -> 16 partial sums
+pass 3: 16 values -> 1 partial sums
+GPU sum = 4502733, CPU sum = 4502733, kernel time 2.711 ms -> PASSED

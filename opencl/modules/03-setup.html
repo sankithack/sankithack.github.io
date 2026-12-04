@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3. Setup · OpenCL from Zero</title>
+<meta name="description" content="Install an OpenCL runtime and SDK on Linux, Windows or macOS, check your devices with clinfo, and build the examples.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b63c9'/%3E%3Ctext x='16' y='21' font-family='monospace' font-weight='700' font-size='13' fill='white' text-anchor='middle'%3ECL%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="../css/site.css">
+<script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
+</head>
+<body data-root="../" data-page="m03">
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="layout">
+<aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
+<div class="main">
+<header class="topbar"></header>
+<main id="main" class="content">
+<p class="kicker">Module 3</p>
+<h1>Setup: install, check, build</h1>
+<p class="lede">By the end of this module you will have a working OpenCL toolchain, a list of the devices on your machine, and your first OpenCL program compiled and running.</p>
+
+<section class="goals">
+<h2>You will learn</h2>
+<ul>
+<li>The four pieces you need: driver, ICD loader, headers, compiler.</li>
+<li>How to install them on Linux, Windows or macOS.</li>
+<li>How to check your devices with <code>clinfo</code> and with our own <code>devices.c</code>.</li>
+<li>How to build the course examples with Make, CMake or by hand.</li>
+</ul>
+</section>
+
+<h2 id="pieces">What you need</h2>
+<div class="table-wrap"><table>
+<tr><th>Piece</th><th>What it is</th><th>Where it comes from</th></tr>
+<tr><td><b>Driver / runtime</b></td><td>The vendor’s implementation that talks to the hardware and compiles kernels</td><td>Your GPU driver (NVIDIA, AMD, Intel), or PoCL for CPUs</td></tr>
+<tr><td><b>ICD loader</b></td><td><code>libOpenCL.so</code> / <code>OpenCL.dll</code>: the library you link against; it finds every installed driver</td><td>Linux package <code>ocl-icd</code>; ships with GPU drivers on Windows; built into macOS</td></tr>
+<tr><td><b>Headers</b></td><td><code>CL/cl.h</code> and friends: the function declarations</td><td>Khronos <code>OpenCL-Headers</code> (Linux package <code>opencl-headers</code>), or the OpenCL SDK</td></tr>
+<tr><td><b>C compiler</b></td><td>gcc, clang or MSVC, for the host program</td><td>Your normal toolchain</td></tr>
+</table></div>
+<figure class="diagram">
+<svg viewBox="0 0 640 200" role="img" aria-label="Build time: your .c file and the headers are compiled and linked against the ICD loader. Run time: the loader finds vendor drivers, which compile the .cl kernel for the device.">
+  <text x="10" y="18" style="font-weight:700;fill:var(--muted);font-size:11px;letter-spacing:.08em">BUILD TIME</text>
+  <rect x="10" y="28" width="120" height="44" rx="8" style="fill:var(--a-host)"/><text x="70" y="55" text-anchor="middle" style="fill:#fff;font-size:12px;font-weight:700">program.c</text>
+  <rect x="10" y="80" width="120" height="34" rx="8" style="fill:var(--surface-2);stroke:var(--border)"/><text x="70" y="102" text-anchor="middle" style="fill:var(--text);font-size:11px">CL/cl.h (headers)</text>
+  <path d="M130 62 H170" style="stroke:var(--muted);stroke-width:2"/><path d="M130 97 H150 V62" style="stroke:var(--muted);stroke-width:2;fill:none"/>
+  <rect x="170" y="38" width="120" height="48" rx="8" style="fill:var(--surface);stroke:var(--a-host);stroke-width:2"/><text x="230" y="59" text-anchor="middle" style="fill:var(--text);font-size:12px;font-weight:700">gcc / clang / cl</text><text x="230" y="76" text-anchor="middle" style="fill:var(--muted);font-size:10px">links -lOpenCL</text>
+  <path d="M290 62 H330" style="stroke:var(--muted);stroke-width:2"/>
+  <rect x="330" y="38" width="100" height="48" rx="8" style="fill:var(--a-host)"/><text x="380" y="67" text-anchor="middle" style="fill:#fff;font-size:12px;font-weight:700">./program</text>
+  <text x="10" y="140" style="font-weight:700;fill:var(--muted);font-size:11px;letter-spacing:.08em">RUN TIME</text>
+  <path d="M380 86 V150" style="stroke:var(--muted);stroke-width:2"/>
+  <rect x="300" y="150" width="160" height="40" rx="8" style="fill:var(--surface-2);stroke:var(--accent);stroke-width:2"/><text x="380" y="168" text-anchor="middle" style="fill:var(--text);font-size:12px;font-weight:700">ICD loader</text><text x="380" y="182" text-anchor="middle" style="fill:var(--muted);font-size:10px">finds installed drivers</text>
+  <path d="M460 170 H490" style="stroke:var(--muted);stroke-width:2"/>
+  <rect x="490" y="150" width="140" height="40" rx="8" style="fill:var(--surface);stroke:var(--a-dev);stroke-width:2"/><text x="560" y="168" text-anchor="middle" style="fill:var(--a-dev);font-size:12px;font-weight:700">vendor driver</text><text x="560" y="182" text-anchor="middle" style="fill:var(--muted);font-size:10px">compiles kernel.cl</text>
+  <rect x="470" y="38" width="120" height="48" rx="8" style="fill:var(--a-mem);opacity:.9"/><text x="530" y="59" text-anchor="middle" style="fill:#fff;font-size:12px;font-weight:700">kernel.cl</text><text x="530" y="76" text-anchor="middle" style="fill:#fff;font-size:10px">read at run time</text>
+  <path d="M530 86 V150" style="stroke:var(--a-mem);stroke-width:2;stroke-dasharray:5 4"/>
+</svg>
+<figcaption>Headers and the loader library are needed to <b>build</b>; a vendor driver is needed to <b>run</b>. The kernel source is compiled by the driver at run time.</figcaption>
+</figure>
+<p>Headers + loader library are often called the <b>SDK</b> (Software Development Kit). You only need the SDK to <em>build</em> programs; users who just <em>run</em> them only need a driver.</p>
+
+<div class="callout tip">
+<p class="callout-title">No GPU? No problem</p>
+<p><b>PoCL</b> (Portable Computing Language) is a free OpenCL implementation that runs on any x86 or Arm CPU. Every example in this course was compiled and run on PoCL while it was being written. A GPU makes things faster, but everything you learn is identical.</p>
+</div>
+
+<h2 id="install">Install</h2>
+<div class="tabs" data-default-os="auto">
+<div class="tab-panel" data-tab="Linux">
+<h3>Debian / Ubuntu</h3>
+<pre data-code data-lang="sh" data-title="terminal">
+# 1. Loader + headers + the clinfo tool
+sudo apt install ocl-icd-opencl-dev opencl-headers clinfo
+
+# 2. At least one driver (pick what matches your hardware)
+sudo apt install pocl-opencl-icd     # any CPU: always works
+sudo apt install intel-opencl-icd    # Intel integrated / Arc GPUs
+sudo apt install mesa-opencl-icd     # Mesa (Rusticl) for AMD and Intel GPUs
+# NVIDIA: the proprietary driver already includes OpenCL
+# AMD:    install ROCm for full OpenCL support on Radeon/Instinct
+
+# 3. Check
+clinfo -l
+</pre>
+<p><b>Fedora:</b> <code>sudo dnf install ocl-icd-devel opencl-headers clinfo pocl</code><br>
+<b>Arch:</b> <code>sudo pacman -S ocl-icd opencl-headers clinfo pocl</code></p>
+<p>Drivers register themselves by dropping a small text file into <code>/etc/OpenCL/vendors/</code> (for example <code>pocl.icd</code>). That folder is where the loader looks.</p>
+</div>
+<div class="tab-panel" data-tab="Windows">
+<h3>Windows 10 / 11</h3>
+<ol>
+<li><b>Driver:</b> the normal graphics driver from NVIDIA, AMD or Intel already installs <code>OpenCL.dll</code> and registers itself. Update it to a recent version.</li>
+<li><b>SDK:</b> download the latest <b>OpenCL-SDK</b> release zip from the Khronos Group on GitHub (<code>KhronosGroup/OpenCL-SDK</code>, “Releases”) and unzip it, e.g. to <code>C:\OpenCL-SDK</code>. It contains <code>include\CL\cl.h</code> and <code>lib\OpenCL.lib</code>.<br>Alternative: <code>vcpkg install opencl</code>.</li>
+<li><b>Compiler:</b> Visual Studio (Community is free) with “Desktop development with C++”. Use the <b>x64 Native Tools Command Prompt</b>.</li>
+</ol>
+<pre data-code data-lang="bat" data-title="x64 Native Tools Command Prompt for VS">
+set OCL_ROOT=C:\OpenCL-SDK
+cd examples\01_vector_add
+cl /O2 /I "%OCL_ROOT%\include" vector_add.c /link /LIBPATH:"%OCL_ROOT%\lib" OpenCL.lib
+vector_add.exe
+</pre>
+<p>To list devices, build and run our <code>devices.c</code> (below), which prints the same key facts as <code>clinfo</code>. CMake users: <code>cmake -B build -DCMAKE_PREFIX_PATH=C:\OpenCL-SDK</code>.</p>
+</div>
+<div class="tab-panel" data-tab="macOS">
+<h3>macOS</h3>
+<p>OpenCL ships with macOS as a <b>framework</b>, so there is nothing to install apart from Apple’s command line tools:</p>
+<pre data-code data-lang="sh" data-title="Terminal">
+xcode-select --install            # clang, make, headers
+cd examples/01_vector_add
+clang -std=c99 -O2 -DCL_SILENCE_DEPRECATION vector_add.c -o vector_add -framework OpenCL
+./vector_add
+brew install clinfo               # optional, with Homebrew
+</pre>
+<div class="callout version">
+<p class="callout-title">Apple has deprecated OpenCL</p>
+<p>Since macOS 10.14 (2018), OpenCL is <b>deprecated</b> in favour of Metal. It still works, including on Apple Silicon, but it is frozen at <b>OpenCL 1.2</b> and gets no fixes. Fine for learning; for shipping Mac software, Apple recommends Metal. Defining <code>CL_SILENCE_DEPRECATION</code> hides the warnings. The header is <code>&lt;OpenCL/opencl.h&gt;</code>, not <code>&lt;CL/cl.h&gt;</code>; our examples handle both with <code>#ifdef __APPLE__</code>.</p>
+</div>
+</div>
+</div>
+
+<h2 id="clinfo">Check your devices with clinfo</h2>
+<p><code>clinfo</code> lists every platform (installed driver) and device with all their properties. <code>clinfo -l</code> gives just the list:</p>
+<pre data-code data-lang="text" data-title="clinfo -l (PoCL on a CPU)">
+Platform #0: Portable Computing Language
+ `-- Device #0: cpu--0xd0c
+</pre>
+<p>A machine with an NVIDIA GPU and Intel graphics might show two platforms, each with one device. If <code>clinfo</code> says <b>“Number of platforms 0”</b>, no driver is installed or registered: fix that before going further.</p>
+
+<h2 id="devices">Your first OpenCL program: list devices</h2>
+<p><code>devices.c</code> is a tiny <code>clinfo</code>. It uses the <b>two-call pattern</b> you’ll see all over OpenCL: call once with <code>NULL</code> to ask <em>how many</em>, allocate, then call again to fetch them. Click the lines with a ● to see what they do.</p>
+<div data-code data-file="00_devices/devices.c"></div>
+<p>It includes our helper header <code>clu.h</code> (from <code>examples/common/</code>) for the <code>CHECK()</code> macro, which prints the name of any error code. We look inside it in Module 11.</p>
+<p>Build and run it:</p>
+<pre data-code data-lang="sh" data-title="terminal (Linux)">
+cd examples/00_devices
+gcc -std=c99 -O2 -I../common devices.c -o devices -lOpenCL
+./devices
+</pre>
+<p>Output on our test machine:</p>
+<div data-code data-file="00_devices/sample_output.txt" data-lang="text" data-class="short"></div>
+<p>Don’t worry about every line yet. “Compute units”, “work-group size” and the memory sizes are exactly what the next modules explain.</p>
+
+<h2 id="build">Building all the examples</h2>
+<p>The <code>examples/</code> folder has one subfolder per program, each with its <code>.c</code> host file and <code>.cl</code> kernel file. You can <a href="../examples/README.md">read the README</a> or build everything at once:</p>
+<div class="tabs">
+<div class="tab-panel" data-tab="Make (Linux, macOS)">
+<pre data-code data-lang="sh" data-title="terminal">
+cd examples
+make          # build all 9 programs
+make run      # build, then run each one from its own folder
+make clean
+</pre>
+<details class="full"><summary>Show the Makefile</summary><div class="inner"><div data-code data-file="Makefile"></div></div></details>
+</div>
+<div class="tab-panel" data-tab="CMake (any OS)">
+<pre data-code data-lang="sh" data-title="terminal">
+cd examples
+cmake -B build
+cmake --build build --config Release
+cd build            # on Windows: cd build\Release
+./vector_add
+</pre>
+<details class="full"><summary>Show CMakeLists.txt</summary><div class="inner"><div data-code data-file="CMakeLists.txt" data-lang="cmake"></div></div></details>
+</div>
+<div class="tab-panel" data-tab="By hand">
+<div class="table-wrap"><table>
+<tr><th>OS / compiler</th><th>Command (from inside an example folder)</th></tr>
+<tr><td>Linux, gcc</td><td><code>gcc -std=c99 -O2 -I../common matmul.c -o matmul -lOpenCL -lm</code></td></tr>
+<tr><td>Linux, clang</td><td><code>clang -std=c99 -O2 -I../common matmul.c -o matmul -lOpenCL -lm</code></td></tr>
+<tr><td>macOS, clang</td><td><code>clang -std=c99 -O2 -DCL_SILENCE_DEPRECATION -I../common matmul.c -o matmul -framework OpenCL</code></td></tr>
+<tr><td>Windows, MSVC</td><td><code>cl /O2 /I "%OCL_ROOT%\include" /I ..\common matmul.c /link /LIBPATH:"%OCL_ROOT%\lib" OpenCL.lib</code></td></tr>
+</table></div>
+</div>
+</div>
+<div class="callout mistake">
+<p class="callout-title">Common mistake: “Cannot open kernel file”</p>
+<p>The programs load their <code>.cl</code> kernel at run time, so run them <b>from their own folder</b> (<code>cd 01_vector_add &amp;&amp; ./vector_add</code>). <code>make run</code> and the CMake build take care of this.</p>
+</div>
+
+<h2 id="trouble">Troubleshooting</h2>
+<div class="table-wrap"><table>
+<tr><th>Symptom</th><th>Cause and fix</th></tr>
+<tr><td><code>fatal error: CL/cl.h: No such file or directory</code></td><td>Headers missing: install <code>opencl-headers</code> (Linux) or point <code>/I</code> at the SDK’s include folder (Windows).</td></tr>
+<tr><td><code>cannot find -lOpenCL</code> / <code>LNK1181 OpenCL.lib</code></td><td>Loader dev package missing: <code>ocl-icd-opencl-dev</code>, or the SDK’s <code>lib</code> folder isn’t on the link path.</td></tr>
+<tr><td>Program prints error <code>-1001</code> or “No OpenCL platforms”</td><td><code>CL_PLATFORM_NOT_FOUND_KHR</code>: no driver installed or registered. Install one (e.g. PoCL) and check <code>clinfo -l</code>.</td></tr>
+<tr><td>Warning: “CL_TARGET_OPENCL_VERSION is not defined”</td><td>Define it before including the header: <code>#define CL_TARGET_OPENCL_VERSION 120</code>. All our examples do.</td></tr>
+<tr><td>macOS: lots of “deprecated” warnings</td><td>Expected: add <code>-DCL_SILENCE_DEPRECATION</code>.</td></tr>
+</table></div>
+
+<div class="quiz" data-quiz="m03">
+<h2>Quiz</h2>
+<div class="q" data-answer="1"><p class="q-text">1. Your program compiles and links, but at run time finds zero platforms. What’s missing?</p>
+<ul><li>The OpenCL headers</li><li>A driver (runtime) for some device, registered with the ICD loader</li><li>The <code>-lOpenCL</code> flag</li></ul>
+<div class="why">Headers and the loader library are enough to build. To actually run, the loader must find at least one vendor driver, e.g. via <code>/etc/OpenCL/vendors/*.icd</code> on Linux.</div></div>
+<div class="q" data-answer="0"><p class="q-text">2. Which header do you include on macOS?</p>
+<ul><li><code>&lt;OpenCL/opencl.h&gt;</code></li><li><code>&lt;CL/cl.h&gt;</code></li><li><code>&lt;Metal/opencl.h&gt;</code></li></ul>
+<div class="why">macOS ships OpenCL as a framework, so the path is <code>OpenCL/opencl.h</code>, and you link with <code>-framework OpenCL</code>.</div></div>
+<div class="q" data-answer="2"><p class="q-text">3. Why do many OpenCL query functions get called twice?</p>
+<ul><li>The first call always fails</li><li>To warm up the driver</li><li>The first call (with NULL) returns how many items or bytes there are, so you can allocate before the second call fetches them</li></ul>
+<div class="why">This “two-call pattern” is used by <code>clGetPlatformIDs</code>, <code>clGetDeviceIDs</code>, <code>clGetProgramBuildInfo</code> and others.</div></div>
+<div class="q" data-answer="1"><p class="q-text">4. You have no GPU. Can you still do this course?</p>
+<ul><li>No, OpenCL requires a GPU</li><li>Yes: install PoCL, which runs OpenCL kernels on the CPU</li><li>Only on Windows</li></ul>
+<div class="why">PoCL is a full OpenCL implementation for CPUs. All the examples were tested on it.</div></div>
+</div>
+</main>
+</div>
+</div>
+<div class="scrim"></div>
+<script src="../js/glossary-data.js"></script>
+<script src="../js/code-data.js"></script>
+<script src="../js/notes.js"></script>
+<script src="../js/code.js"></script>
+<script src="../js/stepper.js"></script>
+<script src="../js/core.js"></script>
+</body>
+</html>

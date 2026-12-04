@@ -1,0 +1,15 @@
+Found 1 platform(s)
+
+Platform 0: Portable Computing Language
+  Vendor:  The pocl project
+  Version: OpenCL 3.0 PoCL 5.0+debian  Linux, None+Asserts, RELOC, SPIR, LLVM 16.0.6, SLEEF, POCL_DEBUG
+  Device 0: cpu--0xd0c
+    Type:                 CPU
+    Version:              OpenCL 3.0 PoCL HSTR: cpu-aarch64-unknown-linux-gnu-(null) / OpenCL C 1.2 PoCL
+    Compute units:        4 @ 50 MHz
+    Max work-group size:  4096
+    Max work-item sizes:  4096 x 4096 x 4096
+    Global memory:        21927.0 MiB
+    Max single buffer:    8192.0 MiB
+    Local memory:         512.0 KiB
+    Constant memory:      512.0 KiB

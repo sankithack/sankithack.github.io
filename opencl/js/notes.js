@@ -1,0 +1,318 @@
+/* notes.js - line-by-line explanations shown when you click a line of code.
+ * NOTES[key] = [[substring that identifies the line, 'HTML explanation'], ...]
+ * Notes are matched in order, each searching from the previous match onward. */
+window.NOTES = {};
+
+NOTES['01_vector_add/vector_add.c'] = [
+  ['#define CL_TARGET_OPENCL_VERSION 120', 'Tells the OpenCL headers which API version we target (1.2). Without it, new headers assume 3.0 and print warnings. It must come <i>before</i> the <code>#include</code>.'],
+  ['#ifdef __APPLE__', 'On macOS the header lives in the OpenCL <i>framework</i> (<code>&lt;OpenCL/opencl.h&gt;</code>); everywhere else it is <code>&lt;CL/cl.h&gt;</code>.'],
+  ['#define N (1024 * 1024)', 'We add one million pairs of numbers. Big enough that parallelism matters, small enough for any device.'],
+  ['#define CHECK(err, what)', 'A tiny error-check macro. Almost every OpenCL function returns a <code>cl_int</code> status (or writes one through a pointer). <code>CL_SUCCESS</code> is 0; anything else is a negative error code.'],
+  ['do {', 'The <code>do { … } while (0)</code> wrapper makes the macro behave like one statement, so it is safe inside <code>if</code>/<code>else</code> without braces.'],
+  ['static char *load_text_file', 'Reads the kernel source (<code>vector_add.cl</code>) into memory. OpenCL compiles kernels <b>at run time</b> from a string, so the host must load the text first.'],
+  ['cl_int err;', '<code>cl_int</code> is OpenCL’s 32-bit integer type. We reuse <code>err</code> for every status code.'],
+  ['float *a = malloc(bytes);', 'Ordinary host arrays in RAM. The device cannot see these; we will copy them into device buffers.'],
+  ['a[i] = (float)i;', 'Test data: <code>a[i] = i</code> and <code>b[i] = 2i</code>, so the right answer is <code>c[i] = 3i</code>.'],
+  ['cl_platform_id platform;', '<b>Step 1.</b> An opaque handle to a platform (an installed OpenCL driver).'],
+  ['clGetPlatformIDs(1, &platform, &num_platforms)', '“Give me up to <b>1</b> platform.” The third argument receives how many exist in total. To pick among several, call it first with <code>0, NULL</code> to get the count (see <code>devices.c</code>).'],
+  ['clGetDeviceIDs(platform, CL_DEVICE_TYPE_GPU', '<b>Step 2.</b> Ask this platform for one GPU. Returns <code>CL_DEVICE_NOT_FOUND</code> if it has none…'],
+  ['clGetDeviceIDs(platform, CL_DEVICE_TYPE_ALL', '…in which case we accept any device type (CPU, accelerator), so the program runs everywhere.'],
+  ['clGetDeviceInfo(device, CL_DEVICE_NAME', 'Query a property of the device. <code>clGetDeviceInfo</code> can return dozens of properties: memory sizes, compute units, limits…'],
+  ['clCreateContext(NULL, 1, &device', '<b>Step 3.</b> Create a context for our one device. Arguments: properties (NULL = default), number of devices, device list, error callback (NULL), callback data, and <code>&amp;err</code>.'],
+  ['clCreateCommandQueue(context, device, 0, &err)', '<b>Step 4.</b> A queue to our device. <code>0</code> = in-order, no profiling. <span class="muted">In OpenCL 2.0+ this function is deprecated in favour of <code>clCreateCommandQueueWithProperties</code>, but the 1.2 call still works everywhere.</span>'],
+  ['cl_mem buf_a = clCreateBuffer', '<b>Step 5.</b> Allocate <code>bytes</code> of device memory. <code>CL_MEM_READ_ONLY</code> = kernels will only read it. The <code>NULL</code> means “no host data to copy in yet”.'],
+  ['cl_mem buf_c = clCreateBuffer', 'The output buffer is <code>CL_MEM_WRITE_ONLY</code> from the kernel’s point of view. These flags let the driver place memory optimally.'],
+  ['char *source = load_text_file("vector_add.cl")', '<b>Step 6.</b> Read the kernel source file (it must be in the current folder).'],
+  ['clCreateProgramWithSource(context, 1,', 'Wrap 1 source string in a program object. The <code>NULL</code> lengths argument means “the strings are NUL-terminated”.'],
+  ['clBuildProgram(program, 1, &device, "", NULL, NULL)', '<b>Step 7.</b> Compile the program for our device. The empty string is the build options, e.g. <code>"-DTILE=16"</code> or <code>"-cl-fast-relaxed-math"</code>.'],
+  ['clGetProgramBuildInfo(program, device, CL_PROGRAM_BUILD_LOG, 0, NULL, &log_size)', 'If the build failed, ask for the <b>build log</b>: first its size, then the text. This is how you see compiler errors such as “undeclared identifier”.'],
+  ['clCreateKernel(program, "vector_add", &err)', '<b>Step 8.</b> Get the kernel by its exact function name. A typo here gives <code>CL_INVALID_KERNEL_NAME</code> (-46).'],
+  ['cl_uint n = N;', 'Scalar kernel arguments must match the kernel’s type exactly: the kernel takes <code>unsigned int</code>, which is <code>cl_uint</code> on the host.'],
+  ['clSetKernelArg(kernel, 0, sizeof(cl_mem), &buf_a)', '<b>Step 9.</b> Argument 0 = buffer <code>a</code>. Pass the <b>size of the handle</b> and a <b>pointer to the handle</b>. Errors are OR-ed together and checked once below.'],
+  ['clSetKernelArg(kernel, 3, sizeof(cl_uint), &n)', 'Argument 3 is a plain value. The value is copied now, so changing <code>n</code> later does not affect this launch.'],
+  ['clEnqueueWriteBuffer(queue, buf_a, CL_TRUE', '<b>Step 10.</b> Copy host array <code>a</code> into <code>buf_a</code>. Arguments: queue, buffer, blocking?, offset, size, host pointer, then the event wait list (0, NULL) and an output event (NULL).'],
+  ['size_t global_size = N;', 'The <b>global size</b>: how many work-items to launch in total. One per element.'],
+  ['clEnqueueNDRangeKernel(queue, kernel, 1, NULL, &global_size, NULL,', '<b>Step 11.</b> Launch! <code>1</code> = one dimension; <code>NULL</code> = no global offset; <code>&amp;global_size</code>; local size <code>NULL</code> = let the driver choose the work-group size.'],
+  ['clEnqueueReadBuffer(queue, buf_c, CL_TRUE', '<b>Step 12.</b> Copy the result back. Blocking, so after this line <code>c[]</code> is ready. The in-order queue guarantees the kernel has finished first.'],
+  ['if (fabsf(c[i] - expected) > 1e-5f * fabsf(expected))', 'Always verify GPU results against a simple CPU version. Compare floats with a tolerance, never with <code>==</code>.'],
+  ['clReleaseKernel(kernel);', '<b>Step 13.</b> Release every object you created. OpenCL objects are reference-counted; release drops the count and frees the object at zero.'],
+  ['clReleaseContext(context);', 'The context goes last, after everything that lives inside it.']
+];
+
+NOTES['01_vector_add/vector_add.cl'] = [
+  ['__kernel void vector_add', '<code>__kernel</code> marks a function the host can launch. Kernels always return <code>void</code>; results are written to memory.'],
+  ['__global const float *a', '<code>__global</code> says the pointer points into the device’s global memory (our buffers). <code>const</code> = we only read it.'],
+  ['__global float *c', 'The output buffer: not <code>const</code>, because we write to it.'],
+  ['const unsigned int n', 'A plain value argument, copied in by <code>clSetKernelArg</code>. Every work-item sees the same <code>n</code>.'],
+  ['size_t i = get_global_id(0);', 'The key line. Each work-item asks “what is my index in dimension 0?” and gets a different answer: 0, 1, 2, … N−1. That is how one function processes a million elements.'],
+  ['if (i < n) {', 'A bounds check. If the global size was rounded up (to suit a work-group size), the extra work-items must not write past the end of the buffer.'],
+  ['c[i] = a[i] + b[i];', 'The actual work: one addition. There is no loop. The loop has become the NDRange.']
+];
+
+NOTES['00_devices/devices.c'] = [
+  ['#include "clu.h"', 'Our helper header: sets the OpenCL version, includes the right header for each OS, and provides <code>CHECK()</code>.'],
+  ['CHECK(clGetPlatformIDs(0, NULL, &num_platforms))', 'The <b>two-call pattern</b>, part 1: pass 0 and NULL to learn <i>how many</i> platforms exist.'],
+  ['malloc(num_platforms * sizeof *platforms)', 'Allocate an array big enough for all of them…'],
+  ['CHECK(clGetPlatformIDs(num_platforms, platforms, NULL))', '…part 2: fetch the handles into the array.'],
+  ['clGetPlatformInfo(platforms[p], CL_PLATFORM_NAME', 'Ask a platform about itself: name, vendor, version. Arguments: what to query, buffer size, buffer, and an optional “size actually needed”.'],
+  ['clGetDeviceIDs(platforms[p], CL_DEVICE_TYPE_ALL, 0, NULL, &num_devices)', 'Same two-call pattern for devices. <code>CL_DEVICE_TYPE_ALL</code> means every kind of device on this platform.'],
+  ['if (err == CL_DEVICE_NOT_FOUND', 'A platform with no devices is not an error worth stopping for; just report it.'],
+  ['CHECK(clGetDeviceIDs(platforms[p], CL_DEVICE_TYPE_ALL, num_devices, devices, NULL))', 'Fetch the device handles.'],
+  ['CL_DEVICE_MAX_COMPUTE_UNITS', 'Number of <b>compute units</b>: how many work-groups can run side by side (roughly).'],
+  ['CL_DEVICE_MAX_WORK_GROUP_SIZE', 'Largest number of work-items allowed in one work-group on this device.'],
+  ['CL_DEVICE_MAX_WORK_ITEM_SIZES', 'Per-dimension limits on the work-group size (an array of up to 3 <code>size_t</code>).'],
+  ['CL_DEVICE_GLOBAL_MEM_SIZE', 'Total global memory, in bytes (<code>cl_ulong</code>).'],
+  ['CL_DEVICE_LOCAL_MEM_SIZE', 'Local memory available to one work-group, in bytes. Typically 32 or 64 KiB on GPUs.'],
+  ['CL_DEVICE_MAX_MEM_ALLOC_SIZE', 'The largest single buffer you may create, often only ¼ of global memory.'],
+  ['free(devices);', 'Handles from <code>clGetDeviceIDs</code> are not reference-counted root devices, so we only free our array; no <code>clRelease</code> needed.']
+];
+
+NOTES['clu-pick'] = [
+  ['static inline void clu_pick_device', 'Fills in a platform and device for the caller. Used by every example after vector_add.'],
+  ['CHECK(clGetPlatformIDs(0, NULL, &num_platforms))', 'How many platforms are installed?'],
+  ['cl_platform_id platforms[16];', 'A fixed array is fine here: machines rarely have more than a handful of platforms.'],
+  ['const char *pref = getenv("CLU_DEVICE")', 'Let the user override the choice from the shell: <code>CLU_DEVICE=cpu ./matmul</code>.'],
+  ['cl_device_type order[2]', 'Search twice: first for the preferred type, then for anything.'],
+  ['clGetDeviceIDs(platforms[p], order[pass], 1, &dev, &count)', 'Ask each platform for one device of the wanted type. Failure just means “try the next one”.'],
+  ['*out_platform = platforms[p];', 'Found one: return it through the output pointers.'],
+  ['fprintf(stderr, "No OpenCL devices found.\\n");', 'Nothing usable at all: probably no driver installed.']
+];
+
+NOTES['clu-check'] = [
+  ['#define CHECK(call)', '<code>CHECK(clFinish(q));</code> runs the call, and if it returns anything but <code>CL_SUCCESS</code>, prints the file, line, the call’s source text and the error name, then exits.'],
+  ['cl_int clu_err_ = (call);', 'Evaluate the call exactly once and keep the result.'],
+  ['__LINE__, #call, clu_error_string(clu_err_)', '<code>#call</code> turns the macro argument into a string, so the message shows the exact call that failed. <code>clu_error_string</code> maps −54 to <code>"CL_INVALID_WORK_GROUP_SIZE"</code>.'],
+  ['#define CHECK_ERR(err, what)', 'For <code>clCreate…</code> functions, which return an object and report the status through <code>&amp;err</code>: check <code>err</code> right after the call.']
+];
+
+NOTES['clu-time'] = [
+  ['static inline double clu_event_ms', 'Returns how long one command ran on the device, in milliseconds.'],
+  ['CL_PROFILING_COMMAND_START', 'Device timestamp (nanoseconds) when execution began. Needs a queue created with <code>CL_QUEUE_PROFILING_ENABLE</code> and a completed command.'],
+  ['CL_PROFILING_COMMAND_END', 'Device timestamp when it finished.'],
+  ['return (double)(end - start) * 1e-6;', 'Nanoseconds to milliseconds.']
+];
+
+NOTES['02_ndrange/ndrange.cl'] = [
+  ['size_t gx = get_global_id(0);', 'Position in the whole grid along x (dimension 0).'],
+  ['size_t gy = get_global_id(1);', 'Position along y (dimension 1). Only meaningful in a 2D or 3D launch.'],
+  ['size_t width = get_global_size(0);', 'The grid’s width, needed to flatten (x, y) into one array index.'],
+  ['size_t slot = (gy * width + gx) * 6;', 'Row-major flattening: row × width + column. Each work-item owns 6 consecutive ints.'],
+  ['out[slot + 2] = (int)get_local_id(0);', 'Position inside the work-group: restarts at 0 in every group.'],
+  ['out[slot + 4] = (int)get_group_id(0);', 'Which work-group this work-item belongs to.']
+];
+
+NOTES['02_ndrange/ndrange.c'] = [
+  ['size_t global[2] = { 8, 4 };', 'Default NDRange: 8 work-items wide, 4 tall.'],
+  ['size_t local[2] = { 4, 2 };', 'Default work-group: 4 × 2, so there will be 2 × 2 groups.'],
+  ['global[0] % local[0] != 0', 'Enforce the OpenCL 1.2 rule ourselves, with a friendlier message than error −54.'],
+  ['clu_pick_device(&platform, &device);', 'Steps 1–2 via our helper (first GPU, else any device).'],
+  ['size_t bytes = count * 6 * sizeof(cl_int);', 'Six ints per work-item: gx, gy, lx, ly, group x, group y.'],
+  ['clu_build_program(ctx, device, src, "")', 'Steps 6–7 via the helper, which prints the build log if compilation fails.'],
+  ['clEnqueueNDRangeKernel(queue, kernel, 2, NULL, global, local, 0, NULL, NULL)', '<code>work_dim = 2</code>: a 2D launch. Both <code>global</code> and <code>local</code> are arrays of 2 sizes.'],
+  ['clEnqueueReadBuffer(queue, out, CL_TRUE', 'Blocking read: afterwards <code>ids</code> holds what every work-item wrote.'],
+  ['const cl_int *r = ids + (y * global[0] + x) * 6;', 'Same row-major indexing as the kernel, to find each work-item’s record.']
+];
+
+NOTES['03_matmul/matmul.cl'] = [
+  ['#define TILE 16', 'Default tile size, normally overridden by the host with the build option <code>-DTILE=16</code>.'],
+  ['int col = get_global_id(0);', 'Dimension 0 is the column, so neighbouring work-items read neighbouring elements of B and C (coalesced).'],
+  ['if (row >= N || col >= N) return;', 'Safe in the naive kernel because it has no barriers. Padding work-items just stop.'],
+  ['sum += A[row * N + k] * B[k * N + col];', 'Every iteration reads A and B from global memory: 2N global reads per work-item.'],
+  ['__local float tileA[TILE][TILE];', 'Local arrays declared inside the kernel: one copy per work-group, shared by its TILE × TILE work-items.'],
+  ['int lx = get_local_id(0);', 'Position inside the tile.'],
+  ['int num_tiles = (N + TILE - 1) / TILE;', 'How many tile steps it takes to walk along a whole row of A / column of B (rounded up).'],
+  ['tileA[ly][lx] = (row < N && a_col < N)', 'Each work-item loads exactly ONE element of A’s tile, or 0 if it is outside the matrix. Zeros don’t change the sum, and every work-item still reaches the barriers.'],
+  ['tileB[ly][lx] = (b_row < N && col < N)', '…and one element of B’s tile.'],
+  ['barrier(CLK_LOCAL_MEM_FENCE);', 'Wait until the whole tile is loaded before anyone reads it.'],
+  ['sum += tileA[ly][k] * tileB[k][lx];', 'TILE multiply-adds using only fast local memory. Each loaded value is reused by TILE work-items.'],
+  ['barrier(CLK_LOCAL_MEM_FENCE);', 'Wait until everyone is done with this tile before the next iteration overwrites it.'],
+  ['if (row < N && col < N)', 'Only real elements are written. Padding work-items took part in loading but write nothing.']
+];
+
+NOTES['03_matmul/matmul.c'] = [
+  ['#define TILE 16', 'The tile size, used for the local work size AND passed to the kernel compiler, so both sides agree.'],
+  ['static void matmul_cpu', 'A plain triple loop: the reference answer to check the device against.'],
+  ['fabsf(got[i] - want[i]) > 1e-3f * (1.0f + fabsf(want[i]))', 'Floating-point sums done in a different order differ slightly, so compare with a relative tolerance.'],
+  ['CL_DEVICE_MAX_WORK_GROUP_SIZE', 'The tiled kernel needs TILE × TILE = 256 work-items per group; some devices allow fewer.'],
+  ['CL_QUEUE_PROFILING_ENABLE', 'Turn on profiling so each kernel’s device time can be read from its event.'],
+  ['CL_MEM_READ_ONLY | CL_MEM_COPY_HOST_PTR, bytes, A', 'Create the buffer and copy A into it in one call: no separate <code>clEnqueueWriteBuffer</code> needed.'],
+  ['snprintf(options, sizeof options, "-DTILE=%d", TILE);', 'Build options work like compiler flags. <code>-DTILE=16</code> defines the macro used by the kernel.'],
+  ['size_t local[2] = { TILE, TILE };', 'Work-groups of 16 × 16 = 256 work-items, one per element of a C tile.'],
+  ['clu_round_up((size_t)N, TILE)', 'Round the global size up to a multiple of TILE so any N works (OpenCL 1.2 rule).'],
+  ['const char *names[2]', 'The same host code runs both kernels by name.'],
+  ['CHECK(clSetKernelArg(k, 3, sizeof(int), &N));', 'N is an <code>int</code> in the kernel, so pass <code>sizeof(int)</code>.'],
+  ['clEnqueueNDRangeKernel(queue, k, 2, NULL, global, local, 0, NULL, &ev)', 'Launch the 2D NDRange and keep the event for timing.'],
+  ['double ms = clu_event_ms(ev);', 'Device execution time from the profiling timestamps.'],
+  ['2.0 * N * (double)N * N', 'Matrix multiply does N³ multiply-adds = 2N³ floating-point operations.'],
+  ['clReleaseEvent(ev);', 'Events are objects too: release them.']
+];
+
+NOTES['04_reduction/reduction.cl'] = [
+  ['__local int *scratch', 'A local-memory pointer argument. The host chooses its size with <code>clSetKernelArg(k, 2, bytes, NULL)</code>.'],
+  ['scratch[lid] = (gid < n) ? input[gid] : 0;', 'Step 1: each work-item copies one value from global to local memory. Padding work-items contribute 0.'],
+  ['barrier(CLK_LOCAL_MEM_FENCE);', 'All values must be in local memory before anyone starts adding.'],
+  ['for (size_t stride = group_size / 2; stride > 0; stride /= 2)', 'Stride halves each step: for 256 items, 128, 64, …, 1. That is 8 steps = log₂256.'],
+  ['if (lid < stride)', 'Only the first half of the still-active work-items add; the rest idle.'],
+  ['scratch[lid] += scratch[lid + stride];', 'Add the partner value that is <code>stride</code> slots to the right. “Sequential addressing” keeps active work-items contiguous, so few SIMD groups diverge.'],
+  ['barrier(CLK_LOCAL_MEM_FENCE);  /* every item', 'This barrier is OUTSIDE the <code>if</code>: all work-items must reach it, including idle ones.'],
+  ['if (lid == 0)', 'Work-item 0 now holds the group total…'],
+  ['partial_sums[get_group_id(0)] = scratch[0];', '…and writes it to slot number <i>group id</i> of the output.']
+];
+
+NOTES['04_reduction/reduction.c'] = [
+  ['data[i] = rand() % 10;', 'Integers make the GPU-vs-CPU check exact. (Float sums depend on the order of additions.)'],
+  ['while (local > max_wg) local /= 2;', 'Keep the work-group size a power of two that the device supports, since the kernel’s tree requires a power of two.'],
+  ['CL_MEM_READ_WRITE | CL_MEM_COPY_HOST_PTR', 'Input buffer created already filled. READ_WRITE because later passes write partial sums into it.'],
+  ['CHECK(clSetKernelArg(kernel, 2, local * sizeof(int), NULL));', 'Allocate <code>local × 4</code> bytes of local memory per work-group: size given, value NULL.'],
+  ['while (remaining > 1)', 'Keep reducing until one value is left: 1,000,000 → 3,907 → 16 → 1.'],
+  ['size_t global = groups * local;', 'A whole number of work-groups (global must be a multiple of local in 1.2).'],
+  ['CHECK(clSetKernelArg(kernel, 3, sizeof(cl_uint), &remaining));', 'Tell the kernel how many values are real; the rest of the last group pads with zeros.'],
+  ['CHECK(clWaitForEvents(1, &ev));', 'Wait for this pass so its profiling time can be read.'],
+  ['cl_mem tmp = buf_in;', 'Ping-pong: this pass’s output buffer becomes the next pass’s input. No data goes back to the host in between.'],
+  ['clEnqueueReadBuffer(queue, buf_in, CL_TRUE, 0, sizeof(int), &result', 'Read back just 4 bytes, the final sum.']
+];
+
+NOTES['05_image/image.cl'] = [
+  ['__global const uchar4 *rgba', 'Each element is one pixel: 4 unsigned bytes (R, G, B, A) as a single vector value.'],
+  ['int x = get_global_id(0);', '2D NDRange: x = column, y = row. One work-item per pixel.'],
+  ['if (x >= width || y >= height) return;', 'The global size was rounded up to a multiple of 16; padding work-items stop here (no barriers, so this is safe).'],
+  ['uchar4 p = rgba[y * width + x];', 'One load fetches all four channels.'],
+  ['float4 f = convert_float4(p);', 'Explicit vector conversion: four bytes to four floats in one call.'],
+  ['float lum = 0.299f * f.x + 0.587f * f.y + 0.114f * f.z;', 'Standard luminance weights; <code>.x .y .z</code> are R, G, B.'],
+  ['convert_uchar_sat_rte(lum)', '<code>_sat</code> clamps to 0–255, <code>_rte</code> rounds to nearest. A plain cast would truncate.'],
+  ['int yy = clamp(y + dy, 0, height - 1);', 'Edge handling: coordinates outside the image are clamped to the border, so we never read out of bounds.'],
+  ['out[y * width + x] = (uchar)(sum / (side * side));', 'Average of (2R+1)² pixels. Integer division, like the CPU reference in the animation.'],
+  ['__constant float *weights', 'The 9 filter weights live in constant memory: read-only, cached, and broadcast to every work-item.'],
+  ['sum += weights[(dy + 1) * 3 + (dx + 1)]', 'All work-items read the same weight at the same time: the ideal constant-memory pattern.']
+];
+
+NOTES['05_image/image.c'] = [
+  ['static unsigned char *read_ppm', 'Reads a binary PPM (P6), the simplest colour image format, and expands RGB to RGBA so each pixel is a 4-byte <code>uchar4</code>.'],
+  ['static unsigned char *make_test_pattern', 'Without an input file, draw gradients plus a checkerboard so blur effects are easy to see.'],
+  ['static void write_pgm', 'PGM (P5) is the grayscale cousin of PPM: a tiny header, then one byte per pixel.'],
+  ['cl_mem d_rgba = clCreateBuffer(ctx, CL_MEM_READ_ONLY | CL_MEM_COPY_HOST_PTR, pixels * 4, rgba', 'Upload the image once, at buffer creation.'],
+  ['cl_mem d_gray = clCreateBuffer(ctx, CL_MEM_READ_WRITE', 'READ_WRITE: written by grayscale, then read by both blurs.'],
+  ['const float weights[9]', 'A 3×3 Gaussian: centre weight 4/16, edges 2/16, corners 1/16. Sum = 1, so brightness is preserved.'],
+  ['sizeof weights, (void *)weights, &err);', 'A small buffer for the <code>__constant</code> argument.'],
+  ['CHECK(clSetKernelArg(k_blur, 0, sizeof(cl_mem), &d_gray));', 'The blur’s input is the grayscale kernel’s output buffer: it never leaves the device.'],
+  ['size_t local[2] = { 16, 16 };', '16 × 16 = 256 work-items per group, a common good choice for 2D.'],
+  ['clEnqueueNDRangeKernel(queue, k_gray', 'Three launches into one in-order queue: each starts after the previous finishes, so no events are needed.'],
+  ['int cpu = (int)(lum + 0.5f);', 'Spot-check one pixel with the same formula on the CPU.'],
+  ['write_pgm("blur.pgm", blur, width, height);', 'Open the PGM files with GIMP, IrfanView, macOS Preview, eog…']
+];
+
+NOTES['06_events/events.c'] = [
+  ['CL_DEVICE_QUEUE_PROPERTIES', 'Ask which queue properties this device supports before requesting them.'],
+  ['props |= CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE;', 'Out-of-order only if supported. Otherwise the same program still works with an in-order queue.'],
+  ['cl_kernel k_scale_b = clCreateKernel(program, "scale", &err);', 'Two kernel objects for the same function, so each keeps its own arguments, which is essential when both may be in flight at once.'],
+  ['cl_event ev_wa, ev_wb, ev_sa, ev_sb, ev_add, ev_read;', 'One event per command, to wire up the dependency graph.'],
+  ['clEnqueueWriteBuffer(queue, dA, CL_FALSE, 0, bytes, a, 0, NULL, &ev_wa)', 'Non-blocking write that returns its event. <code>a</code> must stay unchanged until <code>ev_wa</code> completes.'],
+  ['clEnqueueNDRangeKernel(queue, k_scale_a, 1, NULL, &global, NULL, 1, &ev_wa, &ev_sa)', 'Wait list of 1 event: scale A may start only after write A. It doesn’t wait for write B.'],
+  ['cl_event both[2] = { ev_sa, ev_sb };', 'A wait list with two events…'],
+  ['clEnqueueNDRangeKernel(queue, k_add, 1, NULL, &global, NULL, 2, both, &ev_add)', '…so the add waits for both scales.'],
+  ['CHECK(clWaitForEvents(1, &ev_read));', 'The host blocks here until the read has finished. Only now is <code>c[]</code> valid.'],
+  ['CL_PROFILING_COMMAND_QUEUED, sizeof t0, &t0', 'Use the first command’s QUEUED time as time zero for the timeline.'],
+  ['for (int i = 0; i < 6; i++) clReleaseEvent(all[i]);', 'Every event returned to you must be released.']
+];
+
+NOTES['06_events/events.cl'] = [
+  ['__kernel void scale', 'Multiplies every element in place by a factor.'],
+  ['__kernel void add', 'The familiar element-wise addition.']
+];
+
+NOTES['07_errors/errors.c'] = [
+  ['static void report(const char *what, cl_int err)', 'Unlike CHECK, this prints the error and carries on, so we can demonstrate several failures in one run.'],
+  ['clBuildProgram(bad, 1, &device, "-DBREAK_IT", NULL, NULL)', 'Mistake 1: build with <code>-DBREAK_IT</code>, which switches on the broken line in <code>errors.cl</code>. Returns −11.'],
+  ['CL_PROGRAM_BUILD_LOG, 0, NULL, &size', 'Fetch the build log: the only place the actual compiler error is reported.'],
+  ['clCreateKernel(program, "doubleIt", &err)', 'Mistake 2: the kernel is called <code>double_it</code>. Names are exact and case-sensitive → −46.'],
+  ['err = clEnqueueNDRangeKernel(queue, k, 1, NULL, &global, NULL, 0, NULL, NULL);', 'Mistake 3: no arguments set yet → −52 <code>CL_INVALID_KERNEL_ARGS</code>.'],
+  ['clSetKernelArg(k, 0, sizeof(int), &buf)', 'Mistake 4: a buffer argument needs <code>sizeof(cl_mem)</code> → −51.'],
+  ['clSetKernelArg(k, 5, sizeof(cl_uint), &n)', 'The kernel has 2 parameters (indexes 0 and 1) → −49.'],
+  ['err = clEnqueueNDRangeKernel(queue, k, 1, NULL, &global, &local, 0, NULL, NULL);', 'Mistake 5: 1000 isn’t a multiple of 64 → −54.'],
+  ['size_t rounded = clu_round_up(n, local);', 'The fix: round up to 1024 (the kernel has an <code>if (i &lt; n)</code> guard).'],
+  ['2 * n * sizeof(float), host, 0, NULL, NULL);', 'Mistake 6: reading 8000 bytes from a 4000-byte buffer → −30 <code>CL_INVALID_VALUE</code>.']
+];
+
+NOTES['07_errors/errors.cl'] = [
+  ['#ifdef BREAK_IT', 'Preprocessor switch: only when the host passes <code>-DBREAK_IT</code> does the compiler see the broken line.'],
+  ['data[i] = data[i] * factor', 'Two bugs: <code>factor</code> is undeclared and the semicolon is missing.'],
+  ['if (i < n)', 'The correct version, with a bounds check.']
+];
+
+NOTES['08_perf/perf.cl'] = [
+  ['out[i] = in[i];', 'Coalesced: work-item i reads address i, so neighbours read neighbours.'],
+  ['size_t j = (i % rows) * stride + (i / rows);', 'A permutation where consecutive work-items read addresses <code>stride</code> floats apart. Every element is still read exactly once, just in a bad order.'],
+  ['float work(float x, int iterations)', 'A plain helper function: kernels can call ordinary functions, which are usually inlined.'],
+  ['if (i % 2 == 0)', 'Neighbouring work-items disagree: inside every SIMD group, half go one way and half the other.'],
+  ['if ((i / 64) % 2 == 0)', 'The condition changes only every 64 work-items, so every SIMD group (32 or 64 wide) agrees.']
+];
+
+NOTES['08_perf/perf.c'] = [
+  ['#define REPEATS 5', 'Run each kernel several times and keep the fastest, to filter out noise and first-run costs.'],
+  ['CHECK(clWaitForEvents(1, &ev));', 'The command must be complete before its profiling timestamps are available.'],
+  ['CL_QUEUE_PROFILING_ENABLE', 'Required for <code>clGetEventProfilingInfo</code>.'],
+  ['double gb = 2.0 * bytes / 1e9;', 'A copy reads and writes every byte: 2 × bytes moved. Divide by time for GB/s.'],
+  ['size_t sizes[] = { 1, 8, 32, 64, 128, 256, 512, 1024 };', 'Work-group sizes to try, skipping any above the device limit.'],
+  ['double t_auto = time_kernel(q, kc, global, NULL);', 'Local size NULL: the driver chooses.']
+];
+
+NOTES['m07-all'] = [
+  ['__constant float SCALE = 0.5f;', 'A program-scope constant: lives in constant memory, visible to every kernel in the program.'],
+  ['__global const float *in', 'Global memory: a buffer created by the host.'],
+  ['__constant float *weights', 'Constant memory argument: the host passes a (small) buffer.'],
+  ['__local float *scratch', 'Local memory argument: the host passes only a size, with <code>clSetKernelArg(k, 3, bytes, NULL)</code>.'],
+  ['size_t gid = get_global_id(0);', 'Kernel variables are private: each work-item has its own <code>gid</code>.'],
+  ['float x = in[gid];', 'Load from slow global memory into a fast private register.'],
+  ['scratch[lid] = x * weights[lid % 4];', 'Write into the group’s shared local memory.'],
+  ['barrier(CLK_LOCAL_MEM_FENCE);', 'Make every work-item’s local write visible to the whole group before reading a neighbour’s slot.'],
+  ['out[gid] = SCALE * (scratch[lid] + scratch[other]);', 'Read a neighbour’s value from local memory, write the result to global memory.']
+];
+
+NOTES['m07-map'] = [
+  ['CL_MEM_ALLOC_HOST_PTR', 'Ask the driver for memory the host can access directly (pinned/shared). Best for mapping.'],
+  ['clEnqueueMapBuffer(queue, buf, CL_TRUE, CL_MAP_WRITE', 'Get a host pointer into the buffer. On integrated GPUs this is often zero-copy; on discrete GPUs the driver may copy behind the scenes.'],
+  ['p[i] = (float)i;', 'Write through the pointer like ordinary memory.'],
+  ['clEnqueueUnmapMemObject(queue, buf, p, 0, NULL, NULL);', 'Hand the memory back. Kernels must not use the buffer while it is mapped.']
+];
+
+NOTES['m08-vec'] = [
+  ['float4 a = (float4)(1.0f, 2.0f, 3.0f, 4.0f);', 'A vector literal: the type in parentheses, then the components.'],
+  ['float4 b = (float4)(10.0f);', 'One value fills every component.'],
+  ['float4 c = a * b + 1.0f;', 'Operators work component-wise; a scalar is broadcast to all components.'],
+  ['float2 lo = c.lo;', '<code>.lo</code>/<code>.hi</code> = first/second half, <code>.even</code>/<code>.odd</code> = alternating components.'],
+  ['float4 r = c.wzyx;', 'A swizzle: pick components in any order (also usable on the left of <code>=</code>).'],
+  ['float  s = c.s3;', 'Numeric component names <code>.s0</code>–<code>.sF</code> work for any vector width up to 16.'],
+  ['float  d = dot(a, a);', 'Geometric built-ins work on 2-, 3- and 4-component float vectors.'],
+  ['int4   m = isgreater(a, (float4)(2.5f));', 'Relational functions on vectors return −1 (all bits set) for true and 0 for false, per component.'],
+  ['float4 pick = select(a, b, m);', 'Branch-free choice per component: b where m is true, otherwise a.']
+];
+
+NOTES['m08-vadd4'] = [
+  ['__global const float4 *a', 'The same buffer, viewed as float4s: element i covers floats 4i … 4i+3.'],
+  ['if (i < n4)', 'Bounds check against the number of float4 elements.'],
+  ['c[i] = a[i] + b[i];', 'One 128-bit load from each input, four additions, one 128-bit store.']
+];
+
+NOTES['m09-fixed'] = [
+  ['tmp[lid] = in[gid];', 'Each work-item writes its own slot of local memory.'],
+  ['barrier(CLK_LOCAL_MEM_FENCE);', 'Nobody passes until every work-item in the group has written, and those writes are now visible to all.'],
+  ['out[gid] = tmp[(lid + 1) % get_local_size(0)];', 'Safe: the neighbour’s slot is guaranteed to be filled.']
+];
+
+NOTES['m09-hist'] = [
+  ['__global int *bins', '256 counters in global memory, zeroed by the host before the launch.'],
+  ['atomic_inc(&bins[pixels[i]]);', 'Read-modify-write as one indivisible step. Without the atomic, two work-items with the same pixel value could both read 41 and both write 42, losing a count.']
+];
+
+NOTES['m10-img2d'] = [
+  ['__constant sampler_t smp', 'A sampler describes how to read the image: integer coordinates, clamp at edges, no filtering.'],
+  ['__read_only image2d_t src', 'Image arguments carry an access qualifier. In 1.2 an image is either read-only or write-only within a kernel.'],
+  ['read_imagef(src, smp, pos)', 'Reads a pixel through the texture hardware. With <code>CL_UNORM_INT8</code> data, channels arrive as floats in 0…1.'],
+  ['write_imagef(dst, pos,', 'Writes a pixel; the hardware converts back to the image’s storage format.']
+];
+
+NOTES['m11-log'] = [
+  ['clBuildProgram(program, 1, &device, options, NULL, NULL) != CL_SUCCESS', 'Any failure here (usually −11) means: go and read the log.'],
+  ['CL_PROGRAM_BUILD_LOG, 0, NULL, &size', 'First call: ask only for the size of the log.'],
+  ['CL_PROGRAM_BUILD_LOG, size, log, NULL', 'Second call: fetch the text. It is per device, so pass the device you built for.']
+];

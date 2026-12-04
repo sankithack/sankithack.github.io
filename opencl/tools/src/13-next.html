@@ -1,0 +1,136 @@
+<!--meta
+title: 13. Where to go next
+page: m13
+out: modules/13-next.html
+desc: OpenCL 3.0 features, SYCL, CUDA and other APIs, libraries, official specs and resources, and project ideas.
+-->
+<p class="kicker">Module 13</p>
+<h1>Where to go next</h1>
+<p class="lede">You can now write, build, debug and speed up complete OpenCL programs. Here’s how to keep going: newer OpenCL features, the neighbouring technologies your knowledge transfers to, and the best references.</p>
+
+<h2 id="recap">What you can do now</h2><figure class="diagram">
+<svg viewBox="0 0 640 190" role="img" aria-label="Roadmap: from OpenCL 1.2, branch out to OpenCL 3.0 features, SYCL, CUDA and HIP, and Vulkan, Metal or WebGPU compute">
+  <rect x="10" y="70" width="150" height="50" rx="10" style="fill:var(--accent)"/>
+  <text x="85" y="92" text-anchor="middle" style="fill:var(--accent-ink);font-weight:700;font-size:13px">OpenCL 1.2</text>
+  <text x="85" y="109" text-anchor="middle" style="fill:var(--accent-ink);font-size:11px">you are here ✓</text>
+  <g style="stroke:var(--muted);stroke-width:2;fill:none"><path d="M160 95 C200 95 200 25 240 25"/><path d="M160 95 C200 95 200 75 240 75"/><path d="M160 95 C200 95 200 120 240 120"/><path d="M160 95 C200 95 200 168 240 168"/></g>
+  <g font-size="12">
+    <rect x="240" y="6" width="390" height="38" rx="8" style="fill:var(--surface);stroke:var(--violet);stroke-width:2"/><text x="252" y="30" style="fill:var(--text)"><tspan style="font-weight:700;fill:var(--violet)">OpenCL 3.0 features</tspan>  sub-groups, SVM, SPIR-V</text>
+    <rect x="240" y="56" width="390" height="38" rx="8" style="fill:var(--surface);stroke:var(--a-dev);stroke-width:2"/><text x="252" y="80" style="fill:var(--text)"><tspan style="font-weight:700;fill:var(--a-dev)">SYCL</tspan>  single-source C++, many vendors</text>
+    <rect x="240" y="101" width="390" height="38" rx="8" style="fill:var(--surface);stroke:var(--a-mem);stroke-width:2"/><text x="252" y="125" style="fill:var(--text)"><tspan style="font-weight:700;fill:var(--a-mem)">CUDA / HIP</tspan>  NVIDIA and AMD ecosystems</text>
+    <rect x="240" y="148" width="390" height="38" rx="8" style="fill:var(--surface);stroke:var(--a-host);stroke-width:2"/><text x="252" y="172" style="fill:var(--text)"><tspan style="font-weight:700;fill:var(--a-host)">Vulkan / Metal / WebGPU</tspan>  compute next to graphics</text>
+  </g>
+</svg>
+<figcaption>The same ideas (work-items, groups, local memory, barriers) carry into every branch.</figcaption>
+</figure>
+
+<ul>
+<li>Explain why GPUs are fast (throughput, many lanes, high bandwidth) and when they aren’t worth it (small, serial or transfer-bound work).</li>
+<li>Describe the <b>platform model</b> (host, devices, compute units, processing elements), the <b>execution model</b> (NDRange, work-groups, work-items, IDs) and the <b>memory model</b> (global, constant, local, private).</li>
+<li>Write the 13-step host pipeline from memory, and kernels in OpenCL C with vector types and built-ins.</li>
+<li>Synchronize with barriers, atomics and events; debug with error codes and build logs; and optimize with coalescing, tiling, good work-group sizes and profiling.</li>
+</ul>
+
+<h2 id="cl3">OpenCL 3.0 and beyond</h2>
+<p>OpenCL 3.0 kept 1.2 as the mandatory core and made everything newer <b>optional and queryable</b>. Once your 1.2 code works, you can opt into newer features where the device supports them:</p>
+<div class="table-wrap"><table>
+<tr><th>Feature (since)</th><th>What it gives you</th><th>How to check</th></tr>
+<tr><td>Shared virtual memory (2.0)</td><td>Host and device share pointers; fewer explicit copies</td><td><code>CL_DEVICE_SVM_CAPABILITIES</code></td></tr>
+<tr><td>Device-side enqueue (2.0)</td><td>Kernels launch kernels (recursion-like algorithms)</td><td><code>CL_DEVICE_DEVICE_ENQUEUE_CAPABILITIES</code></td></tr>
+<tr><td>Work-group collectives (2.0)</td><td><code>work_group_reduce_add</code>, <code>work_group_scan_inclusive_add</code>, <code>work_group_broadcast</code></td><td><code>CL_DEVICE_WORK_GROUP_COLLECTIVE_FUNCTIONS_SUPPORT</code></td></tr>
+<tr><td>Sub-groups (2.1, or the <code>cl_khr_subgroups</code> extension)</td><td>Direct access to the SIMD group (warp): shuffles, ballots, fast reductions</td><td><code>CL_DEVICE_MAX_NUM_SUB_GROUPS</code></td></tr>
+<tr><td>SPIR-V kernels (2.1)</td><td>Ship pre-compiled portable binaries; write kernels in other languages</td><td><code>CL_DEVICE_IL_VERSION</code>, <code>clCreateProgramWithIL</code></td></tr>
+<tr><td>C++ for OpenCL</td><td>Templates and classes in kernels, compiled by Clang to SPIR-V</td><td>Requires SPIR-V support</td></tr>
+</table></div>
+<pre data-code data-lang="c" data-title="OpenCL 3.0: asking which OpenCL C features a device supports">
+/* Requires #define CL_TARGET_OPENCL_VERSION 300 and a 3.0 platform. */
+size_t size = 0;
+clGetDeviceInfo(device, CL_DEVICE_OPENCL_C_FEATURES, 0, NULL, &size);
+cl_name_version *features = malloc(size);
+clGetDeviceInfo(device, CL_DEVICE_OPENCL_C_FEATURES, size, features, NULL);
+for (size_t i = 0; i < size / sizeof *features; i++)
+    printf("%s\n", features[i].name);      /* e.g. __opencl_c_subgroups */
+free(features);
+</pre>
+<p>Kernels opt into the newer language with the build option <code>-cl-std=CL3.0</code> and can test features with <code>#ifdef __opencl_c_subgroups</code> and similar macros.</p>
+
+<h2 id="neighbours">Neighbouring technologies</h2>
+<p>Everything you learned (work-items, groups, local memory, barriers, coalescing, transfers) carries straight over. Only the spelling changes.</p>
+<div class="table-wrap"><table>
+<tr><th>Technology</th><th>When to choose it</th><th>Your OpenCL knowledge maps to…</th></tr>
+<tr><td><b>SYCL</b> (Khronos; implementations: Intel oneAPI DPC++, AdaptiveCpp)</td><td>Modern single-source C++ that targets CPUs, GPUs and FPGAs from many vendors</td><td><code>queue</code>, <code>buffer</code>/USM pointers, <code>parallel_for</code> over an <code>nd_range</code>, <code>local_accessor</code>, <code>group_barrier</code></td></tr>
+<tr><td><b>CUDA</b> (NVIDIA)</td><td>NVIDIA-only, with the richest library ecosystem (cuBLAS, cuDNN…)</td><td>thread / block / grid, <code>__shared__</code>, <code>__syncthreads()</code></td></tr>
+<tr><td><b>HIP</b> (AMD ROCm)</td><td>CUDA-like code that runs on AMD (and NVIDIA) GPUs</td><td>Same as CUDA, almost name for name</td></tr>
+<tr><td><b>Vulkan compute</b></td><td>Compute alongside real-time graphics; maximum control</td><td>Compute shaders, workgroups, shared memory, descriptor sets for buffers</td></tr>
+<tr><td><b>Metal</b> (Apple)</td><td>GPU compute on macOS and iOS (OpenCL’s successor there)</td><td>threads / threadgroups, <code>threadgroup</code> memory</td></tr>
+<tr><td><b>WebGPU</b></td><td>GPU compute inside the browser</td><td>WGSL compute shaders, <code>workgroup</code> memory, <code>workgroupBarrier()</code></td></tr>
+</table></div>
+<p>For comparison, vector addition in SYCL 2020 (single source: host and kernel in one C++ file):</p>
+<pre data-code data-lang="c" data-title="vector_add.cpp (SYCL 2020, for comparison)">
+#include <sycl/sycl.hpp>
+int main() {
+    const size_t n = 1 << 20;
+    sycl::queue q;                                   // picks a default device
+    float *a = sycl::malloc_shared<float>(n, q);     // unified shared memory
+    float *b = sycl::malloc_shared<float>(n, q);
+    float *c = sycl::malloc_shared<float>(n, q);
+    for (size_t i = 0; i < n; i++) { a[i] = i; b[i] = 2.0f * i; }
+    q.parallel_for(sycl::range<1>(n), [=](sycl::id<1> i) {
+        c[i] = a[i] + b[i];
+    }).wait();
+    sycl::free(a, q); sycl::free(b, q); sycl::free(c, q);
+}
+</pre>
+
+<h2 id="libraries">Libraries and bindings</h2>
+<ul>
+<li><b>C++ bindings</b>: Khronos’ <code>opencl.hpp</code> (the OpenCL-CLHPP project) wraps the C API in RAII classes, so there are no manual releases.</li>
+<li><b>PyOpenCL</b>: drive OpenCL from Python with NumPy arrays, which is great for experiments.</li>
+<li><b>CLBlast</b>: tuned BLAS (matrix multiply and friends) in OpenCL. Compare it with your <code>matmul.cl</code>!</li>
+<li><b>VkFFT</b>: fast Fourier transforms with an OpenCL backend.</li>
+<li><b>OpenCV</b>: its “transparent API” (<code>cv::UMat</code>) runs many image operations through OpenCL automatically.</li>
+<li><b>Oclgrind</b> and the <b>Intercept Layer for OpenCL Applications</b>: debugging tools (Module 11).</li>
+</ul>
+
+<h2 id="resources">Official specs and resources</h2>
+<ul>
+<li><b>Khronos OpenCL Registry</b>: the API and OpenCL C specifications, extension specs and reference pages for every function. <a href="https://registry.khronos.org/OpenCL/" rel="noopener">registry.khronos.org/OpenCL</a></li>
+<li><b>OpenCL Guide</b> (Khronos, GitHub): an up-to-date overview of the ecosystem, tools and learning material. <a href="https://github.com/KhronosGroup/OpenCL-Guide" rel="noopener">github.com/KhronosGroup/OpenCL-Guide</a></li>
+<li><b>OpenCL-SDK</b> (Khronos, GitHub): headers, loader, C++ bindings and samples. <a href="https://github.com/KhronosGroup/OpenCL-SDK" rel="noopener">github.com/KhronosGroup/OpenCL-SDK</a></li>
+<li><b>PoCL</b>: the portable implementation used to test this course. <a href="https://portablecl.org/" rel="noopener">portablecl.org</a></li>
+<li><b>Books</b>: <i>OpenCL Programming Guide</i> (Munshi, Gaster, Mattson, Fung, Ginsburg) and <i>Heterogeneous Computing with OpenCL</i> (Gaster, Howes, Kaeli, Mistry, Schaa) cover OpenCL 1.2/2.0 in depth.</li>
+<li><b>Vendor optimization guides</b> (NVIDIA, AMD, Intel, Arm) explain exactly how their hardware runs your work-groups.</li>
+</ul>
+<p>This course’s own reference pages: the <a href="../cheatsheet.html">API cheat sheet</a> and the <a href="../glossary.html">glossary</a>.</p>
+
+<h2 id="projects">Project ideas</h2>
+<ol>
+<li><b>Mandelbrot set</b>: one work-item per pixel, write a PPM. Watch divergence in action at the set’s edge.</li>
+<li><b>Prefix sum (scan)</b>: the next step after reduction, and a building block for sorting and stream compaction.</li>
+<li><b>N-body simulation</b>: every particle attracts every other. Tile the particles through local memory like matmul.</li>
+<li><b>Histogram</b> of a large image with local-memory sub-histograms and atomics.</li>
+<li><b>Matrix transpose</b>: compare naive vs local-memory-tiled with <code>perf.c</code>-style timing.</li>
+<li><b>Game of Life</b> or a heat-diffusion stencil, ping-ponging two buffers between kernel launches.</li>
+<li><b>Port one example to SYCL or CUDA</b> and compare the code and the speed.</li>
+</ol>
+
+<div class="callout tip">
+<p class="callout-title">Keep the cheat sheet handy</p>
+<p>The <a href="../cheatsheet.html">one-page cheat sheet</a> lists every API call in pipeline order with its signature. Print it, or keep it open while you write your first programs from scratch.</p>
+</div>
+
+<div class="quiz" data-quiz="m13">
+<h2>Quiz</h2>
+<div class="q" data-answer="1"><p class="q-text">1. In OpenCL 3.0, how do you know whether a device supports shared virtual memory?</p>
+<ul><li>All 3.0 devices support it</li><li>Query it, e.g. <code>CL_DEVICE_SVM_CAPABILITIES</code>; 2.x features are optional in 3.0</li><li>Check the OpenCL C version string</li></ul>
+<div class="why">OpenCL 3.0 made every post-1.2 feature optional. Always query before relying on one.</div></div>
+<div class="q" data-answer="2"><p class="q-text">2. What is SPIR-V?</p>
+<ul><li>An NVIDIA GPU architecture</li><li>A debugging tool</li><li>A portable binary intermediate language for kernels and shaders, loadable with <code>clCreateProgramWithIL</code></li></ul>
+<div class="why">SPIR-V lets you ship pre-compiled kernels and compile from languages other than OpenCL C. Vulkan uses it too.</div></div>
+<div class="q" data-answer="0"><p class="q-text">3. Which is SYCL’s main difference from OpenCL?</p>
+<ul><li>Host and device code live in one C++ source file</li><li>It only runs on NVIDIA GPUs</li><li>It has no concept of work-groups</li></ul>
+<div class="why">SYCL is single-source C++. It keeps the same execution and memory model (it even has <code>nd_range</code> and local memory) and runs on many vendors’ hardware.</div></div>
+<div class="q" data-answer="1"><p class="q-text">4. The OpenCL concept “local memory + barrier” is called what in CUDA?</p>
+<ul><li>local memory + <code>__threadfence()</code></li><li><code>__shared__</code> memory + <code>__syncthreads()</code></li><li>constant memory + <code>cudaDeviceSynchronize()</code></li></ul>
+<div class="why">OpenCL <code>__local</code> = CUDA <code>__shared__</code>, and <code>barrier()</code> = <code>__syncthreads()</code>.</div></div>
+</div>

@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>10. Hands-on projects · OpenCL from Zero</title>
+<meta name="description" content="Four complete projects: vector addition, matrix multiplication (naive and tiled), parallel reduction, and image processing.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b63c9'/%3E%3Ctext x='16' y='21' font-family='monospace' font-weight='700' font-size='13' fill='white' text-anchor='middle'%3ECL%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="../css/site.css">
+<script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
+</head>
+<body data-root="../" data-page="m10">
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="layout">
+<aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
+<div class="main">
+<header class="topbar"></header>
+<main id="main" class="content wide">
+<p class="kicker">Module 10</p>
+<h1>Hands-on projects</h1>
+<p class="lede">Four complete programs, each building on the last: the “hello world”, a matrix multiply that teaches local memory, a reduction that teaches barriers, and image processing that ties it all together.</p>
+
+<section class="goals">
+<h2>Projects</h2>
+<ul>
+<li><a href="#vadd">a. Vector addition</a>: the complete pipeline</li>
+<li><a href="#matmul">b. Matrix multiplication</a>: naive, then tiled with local memory</li>
+<li><a href="#reduction">c. Parallel reduction</a>: summing an array with a tree of barriers</li>
+<li><a href="#image">d. Image processing</a>: grayscale and blur, a gentle bridge to graphics</li>
+</ul>
+</section>
+
+<p>Every project is in <code>examples/</code> with its host program, kernel, and real output from our test run. Build them all with <code>make</code> (Linux, macOS) or CMake (any OS) as shown in <a href="03-setup.html#build">Module 3</a>.</p>
+
+<!-- ===================== a ===================== -->
+<h2 id="vadd">a. Vector addition: the “hello world”</h2>
+<p>You studied this one line by line in <a href="05-pipeline.html">Module 5</a>. It is worth typing out once yourself: it is the template every other program follows.</p>
+<details class="full"><summary>Show vector_add.c and vector_add.cl</summary><div class="inner">
+<div data-code data-file="01_vector_add/vector_add.c"></div>
+<div data-code data-file="01_vector_add/vector_add.cl"></div>
+</div></details>
+<div data-code data-file="01_vector_add/sample_output.txt" data-lang="text" data-class="short"></div>
+<div class="callout tip">
+<p class="callout-title">Exercises</p>
+<ol>
+<li>Turn it into <b>SAXPY</b> (<code>y = a·x + y</code>, the classic benchmark): add a <code>float a</code> argument and make <code>y</code> read-write.</li>
+<li>Replace the two <code>clEnqueueWriteBuffer</code> calls with <code>CL_MEM_COPY_HOST_PTR</code> at buffer creation.</li>
+<li>Make <code>N</code> not a multiple of 64 and pass <code>local = 64</code>: round the global size up and keep the bounds check.</li>
+</ol>
+</div>
+
+<!-- ===================== b ===================== -->
+<h2 id="matmul">b. Matrix multiplication: naive, then tiled</h2>
+<p>Multiplying two N×N matrices, <code>C = A × B</code>, is the most famous GPU workload: it powers graphics transforms, simulations and every neural network. Each output element is a dot product of a row of A and a column of B:</p>
+<p style="text-align:center"><code>C[r][c] = Σ<sub>k=0..N−1</sub> A[r][k] × B[k][c]</code></p>
+<p>Matrices are stored <b>row-major</b> in a flat array: element (r, c) is at index <code>r * N + c</code>. That’s 2N³ floating-point operations, so for N = 1024 it’s about 2 billion.</p>
+
+<h3 id="mm-naive">Version 1: naive</h3>
+<p>Launch an N × N 2D NDRange: one work-item per output element. Each work-item loops over k:</p>
+<div data-code data-file="03_matmul/matmul.cl" data-lines="9-24"></div>
+<p>It is correct and already parallel, but wasteful: every work-item reads <b>2N</b> values from slow global memory, and the work-items in the same row all read the <em>same</em> row of A. For N = 1024, that’s 2 billion global reads for 1 million outputs.</p>
+
+<h3 id="mm-tiled">Version 2: tiled with local memory</h3>
+<p>Idea: a work-group of TILE × TILE work-items computes a TILE × TILE block of C. It walks along A’s rows and B’s columns <b>one tile at a time</b>. For each tile step, every work-item loads <b>one</b> element of A and one of B into <code>__local</code> memory, the group waits at a <b>barrier</b>, and then each work-item reads TILE values from fast local memory. Global reads drop by a factor of TILE.</p>
+<div data-anim="matmul"></div>
+<div data-code data-file="03_matmul/matmul.cl" data-lines="26-64" data-notes="03_matmul/matmul.cl"></div>
+
+<h3 id="mm-host">The host program</h3>
+<p>Two things are new compared with vector add: the TILE size is passed to the kernel compiler as a <b>build option</b> (<code>-DTILE=16</code>), and kernels are timed with <b>profiling events</b>. The result is checked against a plain CPU triple loop.</p>
+<div data-code data-file="03_matmul/matmul.c" data-class="tall"></div>
+<pre data-code data-lang="sh" data-title="build and run (Linux)">
+cd examples/03_matmul
+gcc -std=c99 -O2 -I../common matmul.c -o matmul -lOpenCL -lm
+./matmul 512
+</pre>
+<div data-code data-file="03_matmul/sample_output.txt" data-lang="text" data-class="short"></div>
+<p>On our CPU device the tiled version is about 1.5× faster. On a discrete GPU, expect 3–10×, and hand-tuned libraries (CLBlast, cuBLAS) go further still with larger tiles, vector loads and more work per work-item.</p>
+<div class="callout mistake">
+<p class="callout-title">Common mistakes in tiled kernels</p>
+<ul>
+<li>Forgetting the <b>second</b> barrier: a fast work-item starts overwriting the tile for step t+1 while a slow one is still reading step t.</li>
+<li>Returning early (<code>if (row &gt;= N) return;</code>) before a barrier: the padding work-items never reach it. Load zeros instead and guard only the final write, as this kernel does.</li>
+<li>A local size that doesn’t match TILE: the kernel assumes exactly TILE × TILE work-items per group.</li>
+</ul>
+</div>
+
+<!-- ===================== c ===================== -->
+<h2 id="reduction">c. Parallel reduction: the sum of an array</h2>
+<p>A <b>reduction</b> combines many values into one: a sum, a maximum, an average. The serial loop <code>for (…) total += x[i];</code> has a dependency on every step, so it can’t be parallelized directly. But addition is <b>associative</b>, so we can add in pairs, then pairs of pairs, like a tournament bracket: N values in log₂N parallel steps.</p>
+<div data-anim="reduction"></div>
+<div data-code data-file="04_reduction/reduction.cl" data-notes="04_reduction/reduction.cl"></div>
+<p>Each work-group produces <b>one partial sum</b>. The host then runs the same kernel again on the partial sums, ping-ponging between two buffers, until a single value is left:</p>
+<div data-code data-file="04_reduction/reduction.c" data-class="tall"></div>
+<div data-code data-file="04_reduction/sample_output.txt" data-lang="text" data-class="short"></div>
+<p>1,000,000 values → 3,907 partial sums → 16 → 1. Three launches, and the host reads back just <b>4 bytes</b>.</p>
+<div class="callout tip">
+<p class="callout-title">Going faster</p>
+<ul>
+<li>Have each work-item first add up several elements in a loop before the tree (fewer work-groups, less overhead).</li>
+<li>Unroll the last steps, or use sub-group/work-group reduction built-ins (<code>work_group_reduce_add</code>, OpenCL 2.0+).</li>
+<li>Floating-point sums depend on the order of additions, so a GPU float sum can differ slightly from a CPU loop. We used integers so the check is exact.</li>
+</ul>
+</div>
+
+<!-- ===================== d ===================== -->
+<h2 id="image">d. Image processing: grayscale and blur</h2>
+<p>An image is just a 2D array of pixels. Each pixel is 4 bytes (red, green, blue, alpha), which maps perfectly onto OpenCL’s <code>uchar4</code> vector type. This project runs three kernels on one image with a 2D NDRange, one work-item per pixel:</p>
+<ol>
+<li><b>grayscale</b>: brightness = 0.299 R + 0.587 G + 0.114 B (the standard luminance weights).</li>
+<li><b>box_blur</b>: each pixel becomes the average of the (2R+1)² pixels around it.</li>
+<li><b>convolve3x3</b>: a weighted 3×3 neighbourhood (a Gaussian blur) with the weights in <code>__constant</code> memory. Swap the weights and the same kernel sharpens or detects edges.</li>
+</ol>
+<div data-anim="imageproc"></div>
+<div data-code data-file="05_image/image.cl" data-notes="05_image/image.cl"></div>
+<p>The host program reads a binary PPM image if you give one (or draws a test pattern), runs the kernels back to back on the device, and writes PGM files you can open in most image viewers:</p>
+<div data-code data-file="05_image/image.c" data-class="tall"></div>
+<pre data-code data-lang="sh" data-title="build and run (Linux)">
+cd examples/05_image
+gcc -std=c99 -O2 -I../common image.c -o image -lOpenCL -lm
+./image                    # test pattern
+./image photo.ppm 6        # your own image, blur radius 6
+# convert any picture to PPM first, e.g. with ImageMagick:  convert photo.jpg photo.ppm
+</pre>
+<div data-code data-file="05_image/sample_output.txt" data-lang="text" data-class="short"></div>
+
+<h3 id="bridge">A bridge to graphics</h3>
+<p>This is the same work a GPU does when it draws: run a small program per pixel. OpenCL also has dedicated <b>image objects</b> (<code>image2d_t</code>) that use the GPU’s texture hardware. They give you free edge handling and bilinear filtering through a <b>sampler</b>:</p>
+<pre data-code data-lang="c" data-notes="m10-img2d" data-title="the grayscale kernel with image objects (illustration)">
+__constant sampler_t smp = CLK_NORMALIZED_COORDS_FALSE | CLK_ADDRESS_CLAMP_TO_EDGE | CLK_FILTER_NEAREST;
+
+__kernel void grayscale_img(__read_only image2d_t src, __write_only image2d_t dst)
+{
+    int2 pos = (int2)(get_global_id(0), get_global_id(1));
+    float4 p = read_imagef(src, smp, pos);          // channels scaled to 0..1
+    float  g = dot(p.xyz, (float3)(0.299f, 0.587f, 0.114f));
+    write_imagef(dst, pos, (float4)(g, g, g, 1.0f));
+}
+</pre>
+<p>The host creates them with <code>clCreateImage</code> and a <code>cl_image_format</code> such as <code>{CL_RGBA, CL_UNORM_INT8}</code>. Buffers are simpler and fully portable, so the course uses them; images are worth exploring once you’re comfortable.</p>
+<div class="callout tip">
+<p class="callout-title">Exercises</p>
+<ol>
+<li>Change the weights in <code>image.c</code> to a sharpen filter: <code>{0,-1,0, -1,5,-1, 0,-1,0}</code>.</li>
+<li>Make a <b>separable</b> blur: a horizontal 1D pass then a vertical one. It’s 2(2R+1) reads per pixel instead of (2R+1)².</li>
+<li>Tile the box blur through <code>__local</code> memory, with a “halo” of R extra pixels around each 16×16 tile.</li>
+</ol>
+</div>
+
+<div class="quiz" data-quiz="m10">
+<h2>Quiz</h2>
+<div class="q" data-answer="1"><p class="q-text">1. In the tiled matmul, why does each tile step need <b>two</b> barriers?</p>
+<ul><li>One for A and one for B</li><li>The first waits until the tiles are fully loaded; the second until everyone has finished reading them, before they’re overwritten</li><li>Barriers must always come in pairs</li></ul>
+<div class="why">Load → barrier → compute → barrier. Without the second, a fast work-item could overwrite the tile while a slow one still reads it.</div></div>
+<div class="q" data-answer="2"><p class="q-text">2. With TILE = 16, how much less global-memory traffic does the tiled matmul need than the naive one?</p>
+<ul><li>2×</li><li>The same</li><li>About 16×</li></ul>
+<div class="why">Each value loaded into local memory is reused by TILE work-items, so global reads drop by a factor of TILE.</div></div>
+<div class="q" data-answer="0"><p class="q-text">3. How many parallel steps does a tree reduction of 256 values in one work-group take?</p>
+<ul><li>8</li><li>128</li><li>255</li></ul>
+<div class="why">The stride halves each step: 128, 64, 32, 16, 8, 4, 2, 1 → log₂256 = 8 steps.</div></div>
+<div class="q" data-answer="1"><p class="q-text">4. Why does <code>reduction.c</code> launch the kernel several times?</p>
+<ul><li>To check the answer</li><li>Each work-group can only reduce its own values; work-groups can’t synchronize, so their partial sums are reduced by another launch</li><li>The first launch is a warm-up</li></ul>
+<div class="why">No barrier exists across work-groups, so the kernel boundary is used as the global sync point.</div></div>
+<div class="q" data-answer="2"><p class="q-text">5. In <code>image.c</code>, why isn’t the grayscale image read back before the blur?</p>
+<ul><li>It is, implicitly</li><li>The blur doesn’t need it</li><li>The blur reads the grayscale buffer directly on the device; the in-order queue runs the kernels in order, so no transfer is needed</li></ul>
+<div class="why">Keeping intermediate results on the device avoids two slow PCIe transfers.</div></div>
+</div>
+</main>
+</div>
+</div>
+<div class="scrim"></div>
+<script src="../js/glossary-data.js"></script>
+<script src="../js/code-data.js"></script>
+<script src="../js/notes.js"></script>
+<script src="../js/code.js"></script>
+<script src="../js/stepper.js"></script>
+<script src="../js/anims/matmul.js"></script>
+<script src="../js/anims/reduction.js"></script>
+<script src="../js/anims/imageproc.js"></script>
+<script src="../js/core.js"></script>
+</body>
+</html>

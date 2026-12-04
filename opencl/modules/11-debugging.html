@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>11. Errors and debugging · OpenCL from Zero</title>
+<meta name="description" content="Reading OpenCL error codes and build logs, the mistakes everyone makes, and tools for finding bugs.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b63c9'/%3E%3Ctext x='16' y='21' font-family='monospace' font-weight='700' font-size='13' fill='white' text-anchor='middle'%3ECL%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="../css/site.css">
+<script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
+</head>
+<body data-root="../" data-page="m11">
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="layout">
+<aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
+<div class="main">
+<header class="topbar"></header>
+<main id="main" class="content">
+<p class="kicker">Module 11</p>
+<h1>Error handling and debugging</h1>
+<p class="lede">OpenCL tells you when something goes wrong, but only as a negative number. This module turns those numbers into answers, shows you the build log, and collects the mistakes everyone makes.</p>
+
+<section class="goals">
+<h2>You will learn</h2>
+<ul>
+<li>How OpenCL reports errors and how to check every call without clutter.</li>
+<li>What the most common error codes mean and what usually causes them.</li>
+<li>How to read a kernel build log.</li>
+<li>Debugging strategies and tools for kernels.</li>
+</ul>
+</section>
+
+<figure class="diagram">
+<svg viewBox="0 0 640 170" role="img" aria-label="Debugging flow: a call fails, look up the code; build fails, read the log; results are wrong, compare with a CPU reference, shrink the problem, and use printf or Oclgrind.">
+  <g font-size="12" text-anchor="middle">
+    <rect x="10" y="10" width="190" height="40" rx="8" style="fill:var(--bad-soft);stroke:var(--bad);stroke-width:2"/><text x="105" y="35" style="fill:var(--text);font-weight:700">A call returns &lt; 0</text>
+    <rect x="225" y="10" width="190" height="40" rx="8" style="fill:var(--bad-soft);stroke:var(--bad);stroke-width:2"/><text x="320" y="35" style="fill:var(--text);font-weight:700">clBuildProgram → −11</text>
+    <rect x="440" y="10" width="190" height="40" rx="8" style="fill:var(--bad-soft);stroke:var(--bad);stroke-width:2"/><text x="535" y="35" style="fill:var(--text);font-weight:700">Runs, but wrong results</text>
+    <path d="M105 50 V70 M320 50 V70 M535 50 V70" style="stroke:var(--muted);stroke-width:2"/>
+    <rect x="10" y="70" width="190" height="40" rx="8" style="fill:var(--surface);stroke:var(--border)"/><text x="105" y="88" style="fill:var(--text)">Look up the name</text><text x="105" y="103" style="fill:var(--muted);font-size:10.5px">(table below, clu_error_string)</text>
+    <rect x="225" y="70" width="190" height="40" rx="8" style="fill:var(--surface);stroke:var(--border)"/><text x="320" y="88" style="fill:var(--text)">Print the build log</text><text x="320" y="103" style="fill:var(--muted);font-size:10.5px">line:column: message</text>
+    <rect x="440" y="70" width="190" height="40" rx="8" style="fill:var(--surface);stroke:var(--border)"/><text x="535" y="88" style="fill:var(--text)">Compare with a CPU version</text><text x="535" y="103" style="fill:var(--muted);font-size:10.5px">on a tiny input</text>
+    <path d="M535 110 V125" style="stroke:var(--muted);stroke-width:2"/>
+    <rect x="440" y="125" width="190" height="40" rx="8" style="fill:var(--surface);stroke:var(--border)"/><text x="535" y="143" style="fill:var(--text)">printf from one work-item,</text><text x="535" y="158" style="fill:var(--text)">try PoCL, run Oclgrind</text>
+  </g>
+</svg>
+<figcaption>Three kinds of failure, three first moves.</figcaption>
+</figure>
+<h2 id="how">How OpenCL reports errors</h2>
+<p>There are two conventions, and you need to handle both:</p>
+<pre data-code data-lang="c" data-title="the two error conventions">
+/* 1. Functions that DO something return a status code: */
+cl_int err = clEnqueueWriteBuffer(queue, buf, CL_TRUE, 0, bytes, data, 0, NULL, NULL);
+
+/* 2. Functions that CREATE something return the object, and write the status
+ *    through their last argument: */
+cl_mem buf = clCreateBuffer(ctx, CL_MEM_READ_ONLY, bytes, NULL, &err);
+</pre>
+<p><code>CL_SUCCESS</code> is 0; every error is negative. Our helper header <code>clu.h</code> wraps both conventions in macros and translates the number into its name:</p>
+<div data-code data-file="common/clu.h" data-lines="97-121" data-notes="clu-check"></div>
+<p>With it, error handling costs one word per call, and a failure prints exactly where and why:</p>
+<pre data-code data-lang="text" data-title="what CHECK prints">
+matmul.c:100: clEnqueueNDRangeKernel(queue, k, 2, NULL, global, local, 0, NULL, &ev)
+  -> CL_INVALID_WORK_GROUP_SIZE (-54)
+</pre>
+<details class="full"><summary>Show the whole of clu.h (error table, device picker, build helper, timing)</summary><div class="inner">
+<div data-code data-file="common/clu.h"></div>
+</div></details>
+
+<h2 id="codes">The error codes you’ll actually see</h2>
+<div class="table-wrap"><table>
+<tr><th>Code</th><th>Name</th><th>Usual cause</th></tr>
+<tr><td>−1</td><td><code>CL_DEVICE_NOT_FOUND</code></td><td>No device of the requested type (e.g. asked for a GPU on a CPU-only platform)</td></tr>
+<tr><td>−4</td><td><code>CL_MEM_OBJECT_ALLOCATION_FAILURE</code></td><td>Device ran out of memory for a buffer</td></tr>
+<tr><td>−5</td><td><code>CL_OUT_OF_RESOURCES</code></td><td>Too much local/private memory per group, a crashed kernel (out-of-bounds access), or a kernel killed by the OS watchdog for running too long</td></tr>
+<tr><td>−6</td><td><code>CL_OUT_OF_HOST_MEMORY</code></td><td>The host ran out of RAM</td></tr>
+<tr><td>−11</td><td><code>CL_BUILD_PROGRAM_FAILURE</code></td><td>The kernel didn’t compile. <b>Read the build log.</b></td></tr>
+<tr><td>−30</td><td><code>CL_INVALID_VALUE</code></td><td>A bad argument value, e.g. a read/write size past the end of a buffer, or a NULL where a pointer is needed</td></tr>
+<tr><td>−34</td><td><code>CL_INVALID_CONTEXT</code></td><td>Mixing objects from different contexts</td></tr>
+<tr><td>−36</td><td><code>CL_INVALID_COMMAND_QUEUE</code></td><td>Using a released or invalid queue (or the device crashed)</td></tr>
+<tr><td>−38</td><td><code>CL_INVALID_MEM_OBJECT</code></td><td>A <code>cl_mem</code> that isn’t valid, e.g. already released, or passed by value to <code>clSetKernelArg</code></td></tr>
+<tr><td>−45</td><td><code>CL_INVALID_PROGRAM_EXECUTABLE</code></td><td>Using a program that wasn’t built (successfully) for this device</td></tr>
+<tr><td>−46</td><td><code>CL_INVALID_KERNEL_NAME</code></td><td>The name in <code>clCreateKernel</code> doesn’t match any <code>__kernel</code> function</td></tr>
+<tr><td>−48</td><td><code>CL_INVALID_KERNEL</code></td><td>An invalid kernel object</td></tr>
+<tr><td>−49</td><td><code>CL_INVALID_ARG_INDEX</code></td><td>Argument index ≥ number of kernel parameters</td></tr>
+<tr><td>−50</td><td><code>CL_INVALID_ARG_VALUE</code></td><td>NULL value for a non-local argument, or a non-NULL value for a <code>__local</code> one</td></tr>
+<tr><td>−51</td><td><code>CL_INVALID_ARG_SIZE</code></td><td>Size doesn’t match the parameter type (e.g. <code>sizeof(size_t)</code> for an <code>int</code>)</td></tr>
+<tr><td>−52</td><td><code>CL_INVALID_KERNEL_ARGS</code></td><td>Launching before all arguments were set</td></tr>
+<tr><td>−54</td><td><code>CL_INVALID_WORK_GROUP_SIZE</code></td><td>Global size not a multiple of local size (1.2), or local size too big for the device or kernel</td></tr>
+<tr><td>−55</td><td><code>CL_INVALID_WORK_ITEM_SIZE</code></td><td>A local size dimension exceeds <code>CL_DEVICE_MAX_WORK_ITEM_SIZES</code></td></tr>
+<tr><td>−1001</td><td><code>CL_PLATFORM_NOT_FOUND_KHR</code></td><td>No OpenCL driver installed (ICD loader found nothing)</td></tr>
+</table></div>
+<p>The full list is in the <code>cl.h</code> header and the specification. <code>clu_error_string</code> in <code>clu.h</code> covers every 1.2 code.</p>
+
+<h2 id="buildlog">Reading the build log</h2>
+<p>When a kernel has a compile error, <code>clBuildProgram</code> only returns −11. The compiler’s actual message is stored in the program object:</p>
+<pre data-code data-lang="c" data-notes="m11-log" data-title="fetching the build log">
+if (clBuildProgram(program, 1, &device, options, NULL, NULL) != CL_SUCCESS) {
+    size_t size;
+    clGetProgramBuildInfo(program, device, CL_PROGRAM_BUILD_LOG, 0, NULL, &size);
+    char *log = malloc(size);
+    clGetProgramBuildInfo(program, device, CL_PROGRAM_BUILD_LOG, size, log, NULL);
+    fprintf(stderr, "%s\n", log);
+    free(log);
+}
+</pre>
+<p>Here’s a real log from <code>errors.c</code>, which builds a kernel containing <code>data[i] = data[i] * factor</code> with an undeclared variable and no semicolon:</p>
+<pre data-code data-lang="text" data-title="build log (PoCL; other drivers word it differently)">
+error: <kernel source>:10:31: expected ';' after expression
+error: <kernel source>:10:25: use of undeclared identifier 'factor'
+</pre>
+<p>Read it like any C compiler message: <b>line 10, column 25</b>. Messages differ between vendors (NVIDIA, AMD and PoCL use different compilers), so print the whole log rather than parsing it.</p>
+<div class="callout tip">
+<p class="callout-title">Tip: compile kernels offline</p>
+<p>You don’t need a running program to find syntax errors. <code>clang -fsyntax-only -cl-std=CL1.2 -Xclang -finclude-default-header vector_add.cl</code> checks a kernel with Clang’s OpenCL front end.</p>
+</div>
+
+<h2 id="example">Example: six mistakes on purpose</h2>
+<p><code>errors.c</code> makes six classic mistakes, prints the error each one produces, and then does it right. Run it to see the codes on your own device.</p>
+<div data-code data-file="07_errors/errors.c" data-class="tall"></div>
+<div data-code data-file="07_errors/errors.cl"></div>
+<div data-code data-file="07_errors/sample_output.txt" data-lang="text"></div>
+
+<h2 id="mistakes">Common mistakes, and how they show up</h2>
+<div class="table-wrap"><table>
+<tr><th>Mistake</th><th>Symptom</th><th>Fix</th></tr>
+<tr><td>No bounds check after rounding up the global size</td><td>Random corruption, crashes, <code>CL_OUT_OF_RESOURCES</code></td><td><code>if (i &lt; n)</code> in the kernel</td></tr>
+<tr><td>Reading a host array after a <b>non-blocking</b> read, without waiting</td><td>Old or partial data</td><td>Blocking read, <code>clFinish</code> or <code>clWaitForEvents</code></td></tr>
+<tr><td>Missing <code>barrier</code> between writing and reading local memory</td><td>Wrong results that change between runs</td><td>Add the barrier; test with Oclgrind</td></tr>
+<tr><td><code>barrier</code> inside an <code>if</code> some work-items skip</td><td>Hang or garbage</td><td>Move the barrier outside the branch</td></tr>
+<tr><td>Wrong argument type or size (<code>size_t</code> vs <code>uint</code>)</td><td><code>-51</code>, or silently wrong values</td><td>Match host <code>cl_*</code> types to kernel types</td></tr>
+<tr><td>Comparing floats with <code>==</code></td><td>“Wrong” results that are only rounding differences</td><td>Compare with a tolerance</td></tr>
+<tr><td>A very long kernel on a GPU that also drives the display</td><td>Screen freezes, then <code>-5</code> or <code>-36</code> (the OS watchdog reset the GPU)</td><td>Split the work into several shorter launches</td></tr>
+<tr><td>Using <code>double</code> literals (<code>0.5</code>)</td><td>Build failure on some devices, slowness on others</td><td>Write <code>0.5f</code></td></tr>
+<tr><td>Leaking buffers in a loop</td><td><code>-4</code> after a while</td><td>Release what you create, or create once and reuse</td></tr>
+<tr><td>Rebuilding the program every frame or iteration</td><td>Everything is mysteriously slow</td><td>Build once at start-up</td></tr>
+</table></div>
+
+<h2 id="strategy">A debugging strategy</h2>
+<ol>
+<li><b>Check every call.</b> The first failing call is usually far from where the symptom appears.</li>
+<li><b>Always print the build log</b> on failure.</li>
+<li><b>Verify against a CPU version</b> of the same computation on small inputs (every example here does).</li>
+<li><b>Shrink the problem</b>: 8 elements, one work-group. Then <code>printf</code> from one work-item: <code>if (get_global_id(0) == 3) printf(…);</code></li>
+<li><b>Try another device.</b> If it works on PoCL (CPU) but not the GPU, suspect races, missing barriers or out-of-bounds accesses.</li>
+<li><b>Use a checking tool.</b> <b>Oclgrind</b> is an OpenCL device simulator that reports out-of-bounds accesses, data races and barrier divergence. The <b>Intercept Layer for OpenCL Applications</b> logs every API call with its arguments and errors, without changing your code.</li>
+</ol>
+<p>You can also register a callback when creating the context; some drivers report extra detail through it:</p>
+<pre data-code data-lang="c" data-title="context error callback">
+static void CL_CALLBACK on_cl_error(const char *msg, const void *info, size_t cb, void *user)
+{
+    (void)info; (void)cb; (void)user;
+    fprintf(stderr, "OpenCL context error: %s\n", msg);
+}
+/* ... */
+cl_context ctx = clCreateContext(NULL, 1, &device, on_cl_error, NULL, &err);
+</pre>
+
+<div class="quiz" data-quiz="m11">
+<h2>Quiz</h2>
+<div class="q" data-answer="0"><p class="q-text">1. <code>clBuildProgram</code> returns −11. What’s the next step?</p>
+<ul><li>Fetch and print <code>CL_PROGRAM_BUILD_LOG</code> with <code>clGetProgramBuildInfo</code></li><li>Reinstall the driver</li><li>Increase the work-group size</li></ul>
+<div class="why">−11 is <code>CL_BUILD_PROGRAM_FAILURE</code>: the kernel didn’t compile. The build log has the line and the message.</div></div>
+<div class="q" data-answer="2"><p class="q-text">2. Which mistake produces <code>CL_INVALID_KERNEL_ARGS</code> (−52)?</p>
+<ul><li>Misspelling the kernel name</li><li>A global size that isn’t a multiple of the local size</li><li>Launching a kernel before all its arguments are set</li></ul>
+<div class="why">Misspelling gives −46, the size problem −54. −52 means at least one argument was never set.</div></div>
+<div class="q" data-answer="1"><p class="q-text">3. Results are right on PoCL (CPU) but randomly wrong on a GPU. Most likely cause?</p>
+<ul><li>The GPU is broken</li><li>A race condition, e.g. a missing barrier, which the CPU’s execution order happened to hide</li><li>The CPU result is wrong</li></ul>
+<div class="why">CPU implementations often run work-items of a group in a fixed order, hiding races that GPUs expose. Check barriers, and try Oclgrind.</div></div>
+<div class="q" data-answer="0"><p class="q-text">4. How do <code>clCreate…</code> functions report errors?</p>
+<ul><li>Through their last argument, a <code>cl_int *errcode_ret</code></li><li>By returning a negative number</li><li>By calling <code>exit()</code></li></ul>
+<div class="why">Create functions return the new object, so the status is written through the <code>errcode_ret</code> pointer. Check it after every call.</div></div>
+</div>
+</main>
+</div>
+</div>
+<div class="scrim"></div>
+<script src="../js/glossary-data.js"></script>
+<script src="../js/code-data.js"></script>
+<script src="../js/notes.js"></script>
+<script src="../js/code.js"></script>
+<script src="../js/stepper.js"></script>
+<script src="../js/core.js"></script>
+</body>
+</html>

@@ -1,0 +1,3 @@
+Using device: cpu--0xd0c (OpenCL 3.0 PoCL HSTR: cpu-aarch64-unknown-linux-gnu-(null))
+Image 512 x 512, blur radius 4. Center pixel gray: device 79, CPU 79 -> PASSED
+Wrote input.ppm, gray.pgm, blur.pgm, gauss.pgm

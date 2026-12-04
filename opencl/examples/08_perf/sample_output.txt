@@ -1,0 +1,20 @@
+Using device: cpu--0xd0c (OpenCL 3.0 PoCL HSTR: cpu-aarch64-unknown-linux-gnu-(null))
+
+1) Memory access (copy 64 MiB):
+   coalesced      4.168 ms    32.2 GB/s
+   stride 32     46.876 ms     2.9 GB/s  (11.2x slower)
+
+2) Branching (same work, different grouping):
+   divergent    273.286 ms
+   uniform      333.351 ms  (divergent is 0.82x the uniform time)
+
+3) Work-group size (coalesced copy):
+   local    1     29.059 ms
+   local    8      6.553 ms
+   local   32      3.856 ms
+   local   64      3.998 ms
+   local  128      4.789 ms
+   local  256      3.547 ms
+   local  512      3.378 ms
+   local 1024      3.355 ms
+   local NULL      4.517 ms  (driver's choice)
