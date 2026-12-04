@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="../css/site.css">
 <script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
 </head>
-<body data-root="../" data-page="m10">
+<body data-root="../" data-page="m10" data-mins="14">
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="layout">
 <aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
@@ -21,7 +21,7 @@
 <p class="lede">Four complete programs, each building on the last: the “hello world”, a matrix multiply that teaches local memory, a reduction that teaches barriers, and image processing that ties it all together.</p>
 
 <section class="goals">
-<h2>Projects</h2>
+<h2 id="projects">Projects</h2>
 <ul>
 <li><a href="#vadd">a. Vector addition</a>: the complete pipeline</li>
 <li><a href="#matmul">b. Matrix multiplication</a>: naive, then tiled with local memory</li>
@@ -147,7 +147,7 @@ __kernel void grayscale_img(__read_only image2d_t src, __write_only image2d_t ds
 </div>
 
 <div class="quiz" data-quiz="m10">
-<h2>Quiz</h2>
+<h2 id="quiz">Quiz</h2>
 <div class="q" data-answer="1"><p class="q-text">1. In the tiled matmul, why does each tile step need <b>two</b> barriers?</p>
 <ul><li>One for A and one for B</li><li>The first waits until the tiles are fully loaded; the second until everyone has finished reading them, before they’re overwritten</li><li>Barriers must always come in pairs</li></ul>
 <div class="why">Load → barrier → compute → barrier. Without the second, a fast work-item could overwrite the tile while a slow one still reads it.</div></div>
@@ -176,6 +176,7 @@ __kernel void grayscale_img(__read_only image2d_t src, __write_only image2d_t ds
 <script src="../js/anims/matmul.js"></script>
 <script src="../js/anims/reduction.js"></script>
 <script src="../js/anims/imageproc.js"></script>
+<script src="../js/page-meta.js"></script>
 <script src="../js/core.js"></script>
 </body>
 </html>

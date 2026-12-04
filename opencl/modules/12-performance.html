@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="../css/site.css">
 <script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
 </head>
-<body data-root="../" data-page="m12">
+<body data-root="../" data-page="m12" data-mins="11">
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="layout">
 <aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
@@ -21,7 +21,7 @@
 <p class="lede">A correct kernel is step one. This module covers the handful of rules that account for most of the speed difference between a slow kernel and a fast one, and how to measure which rule you are breaking.</p>
 
 <section class="goals">
-<h2>You will learn</h2>
+<h2 id="you-will-learn">You will learn</h2>
 <ul>
 <li>How to time commands precisely with profiling events.</li>
 <li>Whether a kernel is limited by memory or by arithmetic.</li>
@@ -127,7 +127,7 @@ printf("this kernel: up to %zu work-items per group, best in multiples of %zu\n"
 <p>Even on a CPU, the strided copy is <b>10× slower</b> and a work-group size of 1 is <b>9× slower</b>. Divergence costs only 10% here because a CPU device has narrow SIMD lanes and can turn small branches into selects. On a GPU expect divergence to cost close to 2× for this kernel. Run it on your own hardware: the point is to see the numbers, not to memorize ours.</p>
 
 <div class="quiz" data-quiz="m12">
-<h2>Quiz</h2>
+<h2 id="quiz">Quiz</h2>
 <div class="q" data-answer="1"><p class="q-text">1. What must you do before reading <code>CL_PROFILING_COMMAND_START/END</code> from an event?</p>
 <ul><li>Nothing</li><li>Create the queue with <code>CL_QUEUE_PROFILING_ENABLE</code>, and wait until the command has completed</li><li>Call <code>clFlush</code></li></ul>
 <div class="why">Without the queue property you get <code>CL_PROFILING_INFO_NOT_AVAILABLE</code>, and timestamps exist only once the command has finished.</div></div>
@@ -154,6 +154,7 @@ printf("this kernel: up to %zu work-items per group, best in multiples of %zu\n"
 <script src="../js/code.js"></script>
 <script src="../js/stepper.js"></script>
 <script src="../js/anims/perfviz.js"></script>
+<script src="../js/page-meta.js"></script>
 <script src="../js/core.js"></script>
 </body>
 </html>

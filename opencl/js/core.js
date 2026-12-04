@@ -24,6 +24,7 @@
     { id: 'glossary', file: 'glossary.html', title: 'Key terms glossary' }
   ];
 
+  var MINS = window.PAGE_MINS || {};
   var body = document.body;
   var ROOT = body.getAttribute('data-root') || './';
   var PAGE = body.getAttribute('data-page') || '';
@@ -82,6 +83,8 @@
     var h = '';
     h += '<a class="brand" href="' + ROOT + 'index.html"><span class="brand-logo" aria-hidden="true">CL</span>' +
          '<span class="brand-name">OpenCL from Zero<small>an interactive course</small></span></a>';
+    h += '<button class="search-btn" type="button" data-search-open aria-haspopup="dialog">' +
+         '<span aria-hidden="true">⌕</span><span class="search-btn-label">Search the course</span><kbd aria-hidden="true">/</kbd></button>';
     h += '<div class="progress-box"><span id="progress-label">' + doneCount + ' of ' + MODULES.length + ' modules complete</span>' +
          '<div class="progress-bar" role="progressbar" aria-label="Course progress" aria-valuemin="0" aria-valuemax="' + MODULES.length +
          '" aria-valuenow="' + doneCount + '"><span style="width:' + (100 * doneCount / MODULES.length) + '%"></span></div></div>';
@@ -120,6 +123,7 @@
     var cur = MODULES.filter(function (m) { return m.id === PAGE; })[0];
     top.innerHTML = '<button class="btn small" type="button" id="menu-btn" aria-controls="sidebar" aria-expanded="false">☰ Menu</button>' +
       '<span class="title">' + (cur ? (MODULES.indexOf(cur) + 1) + '. ' + cur.title : 'OpenCL from Zero') + '</span>' +
+      '<button class="btn small" type="button" data-search-open aria-label="Search the course">⌕ Search</button>' +
       '<button class="btn small" type="button" data-theme-toggle></button>';
     var btn = document.getElementById('menu-btn');
     function setOpen(open) {
@@ -193,7 +197,8 @@
     var h = '';
     MODULES.forEach(function (m, i) {
       h += '<a class="module-card' + (progress.done[m.id] ? ' done' : '') + '" href="modules/' + m.file + '">' +
-           '<span class="n">MODULE ' + (i + 1) + '</span><h3>' + m.title + '</h3><p>' + m.desc + '</p></a>';
+           '<span class="n">MODULE ' + (i + 1) + (MINS[m.id] ? '<span class="mins"> · ' + MINS[m.id] + ' min</span>' : '') +
+           '</span><h3>' + m.title + '</h3><p>' + m.desc + '</p></a>';
     });
     grid.innerHTML = h;
     var cont = document.getElementById('continue-link');
@@ -447,6 +452,247 @@
     });
   }
 
+  /* ---------- reading time under the module kicker ---------- */
+  function addReadTime() {
+    var mins = body.getAttribute('data-mins');
+    var kicker = document.querySelector('.content > .kicker');
+    if (!mins || !kicker || /^m\d\d$/.test(PAGE) === false) return;
+    kicker.appendChild(el('span', { 'class': 'read-time' }, ' · about ' + mins + ' min'));
+  }
+
+  /* ---------- heading links and the "On this page" contents ---------- */
+  function contentHeadings() {
+    var content = document.querySelector('.content');
+    if (!content) return [];
+    return Array.prototype.filter.call(content.querySelectorAll('h2[id], h3[id]'), function (h) {
+      return !h.closest('.goals') && !h.closest('.anim') && !h.closest('.module-end');
+    });
+  }
+  function addAnchors(heads) {
+    heads.forEach(function (h) {
+      if (h.querySelector('.anchor')) return;
+      var a = el('a', { 'class': 'anchor', href: '#' + h.id, 'aria-label': 'Link to this section: ' + h.textContent.trim() }, '#');
+      h.appendChild(a);
+    });
+  }
+  function headingText(h) {
+    var c = h.cloneNode(true);
+    var a = c.querySelector('.anchor'); if (a) a.parentNode.removeChild(a);
+    return c.textContent.trim();
+  }
+  function buildToc(heads) {
+    if (heads.length < 3 || PAGE === 'glossary') return;
+    var main = document.querySelector('.main');
+    var content = document.querySelector('.content');
+    function list() {
+      var ol = el('ol', { 'class': 'toc-list' });
+      heads.forEach(function (h) {
+        var li = el('li', { 'class': h.tagName === 'H3' ? 'sub' : '' });
+        var a = el('a', { href: '#' + h.id, 'data-for': h.id });
+        a.textContent = headingText(h);
+        li.appendChild(a); ol.appendChild(li);
+      });
+      return ol;
+    }
+    // wide screens: a sticky rail beside the content
+    var rail = el('nav', { 'class': 'toc-rail', 'aria-label': 'On this page' });
+    rail.appendChild(el('div', { 'class': 'toc-title' }, 'On this page'));
+    rail.appendChild(list());
+    main.appendChild(rail);
+    main.classList.add('has-toc');
+    if (content.classList.contains('wide')) main.classList.add('toc-wide');
+    // narrower screens: a collapsible list near the top of the page
+    var det = el('details', { 'class': 'toc-inline' });
+    det.appendChild(el('summary', null, 'On this page'));
+    det.appendChild(list());
+    var after = content.querySelector('.goals') || content.querySelector('.lede') || content.querySelector('h1');
+    if (after && after.parentNode === content) content.insertBefore(det, after.nextSibling);
+    else content.insertBefore(det, content.firstChild);
+    // highlight the section being read
+    var links = rail.querySelectorAll('a');
+    var ticking = false;
+    function spy() {
+      ticking = false;
+      var cur = heads[0].id;
+      for (var i = 0; i < heads.length; i++) {
+        if (heads[i].getBoundingClientRect().top < 140) cur = heads[i].id; else break;
+      }
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) cur = heads[heads.length - 1].id;
+      Array.prototype.forEach.call(links, function (a) {
+        var on = a.getAttribute('data-for') === cur;
+        a.classList.toggle('active', on);
+        if (on) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current');
+      });
+    }
+    window.addEventListener('scroll', function () { if (!ticking) { ticking = true; window.requestAnimationFrame(spy); } }, { passive: true });
+    spy();
+  }
+
+  /* ---------- course search (index loaded on first use) ---------- */
+  var searchUI = null, searchData = null;
+  function loadIndex(cb) {
+    if (searchData) return cb();
+    if (window.SEARCH_INDEX) { prepIndex(); return cb(); }
+    var sc = document.createElement('script');
+    sc.src = ROOT + 'js/search-data.js';
+    sc.onload = function () { prepIndex(); cb(); };
+    sc.onerror = function () { searchData = []; cb(); };
+    document.head.appendChild(sc);
+  }
+  function prepIndex() {
+    searchData = (window.SEARCH_INDEX || []).map(function (e) {
+      return { url: ROOT + e.u + (e.a ? '#' + e.a : ''), page: e.t, head: e.h, text: e.x, kind: 'page',
+               lt: e.t.toLowerCase(), lh: e.h.toLowerCase(), lx: e.x.toLowerCase() };
+    });
+    var G = window.GLOSSARY || {};
+    Object.keys(G).forEach(function (k) {
+      var g = G[k], d = g.def.replace(/<[^>]+>/g, '');
+      searchData.push({ url: ROOT + 'glossary.html#' + k, page: 'Glossary', head: g.term, text: d, kind: 'term',
+                        lt: 'glossary', lh: [g.term].concat(g.aliases || []).join(' | ').toLowerCase(), lx: d.toLowerCase() });
+    });
+  }
+  function esc(t) { return t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function mark(t, words) {
+    var out = esc(t);
+    words.forEach(function (w) {
+      if (w.length < 2) return;
+      out = out.replace(new RegExp('(' + esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig'), '<mark>$1</mark>');
+    });
+    return out;
+  }
+  function snippet(e, words) {
+    var i = -1;
+    for (var k = 0; k < words.length && i < 0; k++) i = e.lx.indexOf(words[k]);
+    if (i < 0) return e.text.slice(0, 140) + (e.text.length > 140 ? '…' : '');
+    var s = Math.max(0, i - 50);
+    while (s > 0 && e.text[s - 1] !== ' ') s--;
+    return (s > 0 ? '…' : '') + e.text.slice(s, s + 160) + (s + 160 < e.text.length ? '…' : '');
+  }
+  function runSearch(q) {
+    var phrase = q.toLowerCase().trim().replace(/\s+/g, ' ');
+    var words = phrase.split(' ').filter(Boolean);
+    if (!words.length) return [];
+    var res = [];
+    searchData.forEach(function (e) {
+      var score = 0;
+      for (var i = 0; i < words.length; i++) {
+        var w = words[i], s = 0;
+        var whole = new RegExp('(^|[^a-z0-9_])' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^a-z0-9_])');
+        if (e.lh.indexOf(w) >= 0) s += whole.test(e.lh) ? 30 : 15;
+        if (e.lt.indexOf(w) >= 0) s += 6;
+        var n = 0, pos = e.lx.indexOf(w);
+        while (pos >= 0 && n < 10) { n++; pos = e.lx.indexOf(w, pos + w.length); }
+        s += n * (w.length > 8 ? 4 : 2);   // long words (API names) are specific
+        if (!s) return;                   // every word must match somewhere
+        score += s;
+      }
+      var head = e.head.toLowerCase();
+      if (head === phrase || (e.kind === 'term' && e.lh.split(' | ').indexOf(phrase) >= 0)) score += 60;
+      else if (words.length > 1 && e.lh.indexOf(phrase) >= 0) score += 25;
+      else if (words.length > 1 && e.lx.indexOf(phrase) >= 0) score += 12;
+      if (e.kind === 'term') score += 3;
+      if (!e.head) score += 3;            // a whole page
+      res.push({ e: e, score: score });
+    });
+    res.sort(function (a, b) { return b.score - a.score; });
+    return res.slice(0, 30).map(function (r) { return r.e; });
+  }
+  function buildSearchUI() {
+    var wrap = el('div', { 'class': 'search-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Search the course', hidden: '' });
+    wrap.innerHTML = '<div class="search-panel">' +
+      '<div class="search-field"><span aria-hidden="true">⌕</span>' +
+      '<input type="search" id="search-input" placeholder="Search modules, API calls, glossary…" autocomplete="off" spellcheck="false" ' +
+      'role="combobox" aria-expanded="true" aria-controls="search-results" aria-autocomplete="list">' +
+      '<button class="btn small" type="button" data-search-close>Esc</button></div>' +
+      '<ul class="search-results" id="search-results" role="listbox" aria-label="Results"></ul>' +
+      '<p class="search-foot muted small"><kbd>↑</kbd> <kbd>↓</kbd> to choose, <kbd>Enter</kbd> to open, <kbd>Esc</kbd> to close</p></div>';
+    document.body.appendChild(wrap);
+    var input = wrap.querySelector('input'), ul = wrap.querySelector('ul');
+    var items = [], sel = 0, lastFocus = null;
+    function render() {
+      var q = input.value.trim();
+      var words = q.toLowerCase().split(/\s+/).filter(Boolean);
+      items = runSearch(q);
+      sel = 0;
+      if (!q) { ul.innerHTML = '<li class="search-empty">Try <b>barrier</b>, <b>clBuildProgram</b>, <b>local memory</b> or <b>sub-group</b>.</li>'; return; }
+      if (!items.length) { ul.innerHTML = '<li class="search-empty">No matches for “' + esc(q) + '”.</li>'; return; }
+      ul.innerHTML = items.map(function (e, i) {
+        return '<li role="option" id="sr-' + i + '" aria-selected="' + (i === 0) + '"><a href="' + e.url + '" tabindex="-1">' +
+          '<span class="sr-where">' + (e.kind === 'term' ? 'Glossary' : esc(e.page)) + '</span>' +
+          '<span class="sr-head">' + mark(e.head || e.page, words) + '</span>' +
+          '<span class="sr-text">' + mark(snippet(e, words), words) + '</span></a></li>';
+      }).join('');
+      input.setAttribute('aria-activedescendant', 'sr-0');
+    }
+    function move(d) {
+      if (!items.length) return;
+      var lis = ul.querySelectorAll('[role="option"]');
+      lis[sel].setAttribute('aria-selected', 'false');
+      sel = (sel + d + items.length) % items.length;
+      lis[sel].setAttribute('aria-selected', 'true');
+      lis[sel].scrollIntoView({ block: 'nearest' });
+      input.setAttribute('aria-activedescendant', 'sr-' + sel);
+    }
+    function close() {
+      input.blur();                       // hidden inputs keep focus until the next layout
+      wrap.hidden = true;
+      body.classList.remove('search-open');
+      if (lastFocus && lastFocus.focus) lastFocus.focus();
+    }
+    function go(url) {
+      close();
+      var here = window.location.href.split('#')[0];
+      var a = document.createElement('a'); a.href = url;
+      window.location.href = a.href;
+      if (a.href.split('#')[0] === here) {      // same page: jump without a reload
+        var t = document.getElementById(a.hash.slice(1));
+        if (t) t.scrollIntoView();
+      }
+    }
+    input.addEventListener('input', render);
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); move(1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); }
+      else if (e.key === 'Enter' && items[sel]) { e.preventDefault(); go(items[sel].url); }
+      else if (e.key === 'Escape') { e.preventDefault(); close(); }
+      else if (e.key === 'Tab') { e.preventDefault(); wrap.querySelector('[data-search-close]').focus(); }
+    });
+    wrap.querySelector('[data-search-close]').addEventListener('keydown', function (e) {
+      if (e.key === 'Tab') { e.preventDefault(); input.focus(); }
+      if (e.key === 'Escape') close();
+    });
+    ul.addEventListener('click', function (e) {
+      var a = e.target.closest('a'); if (!a) return;
+      e.preventDefault(); go(a.getAttribute('href'));
+    });
+    wrap.addEventListener('mousedown', function (e) { if (e.target === wrap) close(); });
+    wrap.querySelector('[data-search-close]').addEventListener('click', close);
+    searchUI = {
+      open: function () {
+        lastFocus = document.activeElement;
+        wrap.hidden = false;
+        body.classList.add('search-open');
+        if (body.classList.contains('nav-open')) { body.classList.remove('nav-open'); var mb = document.getElementById('menu-btn'); if (mb) mb.setAttribute('aria-expanded', 'false'); }
+        input.focus(); input.select();
+        loadIndex(render);
+      }
+    };
+  }
+  function openSearch() { if (!searchUI) buildSearchUI(); searchUI.open(); }
+  function initSearch() {
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('[data-search-open]');
+      if (b) { e.preventDefault(); openSearch(); }
+    });
+    document.addEventListener('keydown', function (e) {
+      var t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+      if (((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey)) {
+        if (searchUI && !document.querySelector('.search-modal').hidden) return;
+        e.preventDefault(); openSearch();
+      }
+    });
+  }
+
   window.OCLZ = { MODULES: MODULES, el: el, root: ROOT, page: PAGE };
 
   function init() {
@@ -460,6 +706,15 @@
     initQuizzes();
     initTerms();
     initGlossaryPage();
+    addReadTime();
+    var heads = contentHeadings();
+    addAnchors(heads);
+    buildToc(heads);
+    initSearch();
+    if (window.location.hash) {           // re-apply the jump now the page has its final layout
+      var t = document.getElementById(window.location.hash.slice(1));
+      if (t) t.scrollIntoView();
+    }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

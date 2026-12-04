@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="../css/site.css">
 <script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
 </head>
-<body data-root="../" data-page="m14">
+<body data-root="../" data-page="m14" data-mins="8">
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="layout">
 <aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
@@ -122,7 +122,7 @@ int main() {
 </div>
 
 <div class="quiz" data-quiz="m14">
-<h2>Quiz</h2>
+<h2 id="quiz">Quiz</h2>
 <div class="q" data-answer="1"><p class="q-text">1. In OpenCL 3.0 and 3.1, how do you know whether a device supports shared virtual memory?</p>
 <ul><li>All 3.0 devices support it</li><li>Query it, e.g. <code>CL_DEVICE_SVM_CAPABILITIES</code>; 2.x features are optional in 3.0</li><li>Check the OpenCL C version string</li></ul>
 <div class="why">SVM is optional in both 3.0 and 3.1. Always query before relying on an optional feature.</div></div>
@@ -145,6 +145,7 @@ int main() {
 <script src="../js/notes.js"></script>
 <script src="../js/code.js"></script>
 <script src="../js/stepper.js"></script>
+<script src="../js/page-meta.js"></script>
 <script src="../js/core.js"></script>
 </body>
 </html>

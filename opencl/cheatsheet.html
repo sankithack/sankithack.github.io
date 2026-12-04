@@ -30,53 +30,53 @@
 </pre>
 
 <h2 id="host">Host pipeline</h2>
-<div class="cheat-step"><div class="num">1</div><div><h3>Get a platform</h3>
+<div class="cheat-step"><div class="num">1</div><div><h3 id="get-a-platform">Get a platform</h3>
 <pre>cl_platform_id platform;  cl_uint n;
 clGetPlatformIDs(1, &amp;platform, &amp;n);        /* or (0, NULL, &amp;n) to count first */</pre>
 <p>A platform = one installed driver. Query names with <code>clGetPlatformInfo(p, CL_PLATFORM_NAME, …)</code>.</p></div></div>
-<div class="cheat-step"><div class="num">2</div><div><h3>Get a device</h3>
+<div class="cheat-step"><div class="num">2</div><div><h3 id="get-a-device">Get a device</h3>
 <pre>cl_device_id device;
 clGetDeviceIDs(platform, CL_DEVICE_TYPE_GPU, 1, &amp;device, NULL);   /* GPU | CPU | ACCELERATOR | ALL */</pre>
 <p>Returns <code>CL_DEVICE_NOT_FOUND</code> if none of that type. Limits: <code>clGetDeviceInfo(device, CL_DEVICE_MAX_WORK_GROUP_SIZE, …)</code>.</p></div></div>
-<div class="cheat-step"><div class="num">3</div><div><h3>Create a context</h3>
+<div class="cheat-step"><div class="num">3</div><div><h3 id="create-a-context">Create a context</h3>
 <pre>cl_context ctx = clCreateContext(NULL, 1, &amp;device, NULL, NULL, &amp;err);</pre>
 <p>Owns all other objects. Create functions return the object and write the status to <code>&amp;err</code>.</p></div></div>
-<div class="cheat-step"><div class="num">4</div><div><h3>Create a command queue</h3>
+<div class="cheat-step"><div class="num">4</div><div><h3 id="create-a-command-queue">Create a command queue</h3>
 <pre>cl_command_queue q = clCreateCommandQueue(ctx, device, 0, &amp;err);
 /* props: 0 | CL_QUEUE_PROFILING_ENABLE | CL_QUEUE_OUT_OF_ORDER_EXEC_MODE_ENABLE */</pre>
 <p>2.0+: <code>clCreateCommandQueueWithProperties(ctx, dev, (cl_queue_properties[]){CL_QUEUE_PROPERTIES, props, 0}, &amp;err)</code>.</p></div></div>
-<div class="cheat-step"><div class="num">5</div><div><h3>Create buffers</h3>
+<div class="cheat-step"><div class="num">5</div><div><h3 id="create-buffers">Create buffers</h3>
 <pre>cl_mem a = clCreateBuffer(ctx, CL_MEM_READ_ONLY | CL_MEM_COPY_HOST_PTR, bytes, host_a, &amp;err);
 cl_mem c = clCreateBuffer(ctx, CL_MEM_WRITE_ONLY, bytes, NULL, &amp;err);</pre>
 <p>Flags: <code>READ_ONLY</code> / <code>WRITE_ONLY</code> / <code>READ_WRITE</code> (kernel’s view) + <code>COPY_HOST_PTR</code> / <code>USE_HOST_PTR</code> / <code>ALLOC_HOST_PTR</code>.</p></div></div>
-<div class="cheat-step"><div class="num">6</div><div><h3>Create a program from source</h3>
+<div class="cheat-step"><div class="num">6</div><div><h3 id="create-a-program-from-source">Create a program from source</h3>
 <pre>const char *src = /* contents of kernel.cl */;
 cl_program prog = clCreateProgramWithSource(ctx, 1, &amp;src, NULL, &amp;err);</pre>
 <p>Or <code>clCreateProgramWithBinary</code> (cached binary), <code>clCreateProgramWithIL</code> (SPIR-V, 2.1+).</p></div></div>
-<div class="cheat-step"><div class="num">7</div><div><h3>Build the program</h3>
+<div class="cheat-step"><div class="num">7</div><div><h3 id="build-the-program">Build the program</h3>
 <pre>err = clBuildProgram(prog, 1, &amp;device, "-DTILE=16", NULL, NULL);
 if (err == CL_BUILD_PROGRAM_FAILURE)
     clGetProgramBuildInfo(prog, device, CL_PROGRAM_BUILD_LOG, size, log, NULL);</pre>
 <p>Options: <code>-D name=value</code>, <code>-I dir</code>, <code>-cl-fast-relaxed-math</code>, <code>-cl-std=CL1.2</code>, <code>-Werror</code>. Always print the log on failure.</p></div></div>
-<div class="cheat-step"><div class="num">8</div><div><h3>Create a kernel</h3>
+<div class="cheat-step"><div class="num">8</div><div><h3 id="create-a-kernel">Create a kernel</h3>
 <pre>cl_kernel k = clCreateKernel(prog, "vector_add", &amp;err);   /* exact __kernel name */</pre>
 <p>One kernel object per function you launch (and per thread, if several host threads set arguments).</p></div></div>
-<div class="cheat-step"><div class="num">9</div><div><h3>Set kernel arguments</h3>
+<div class="cheat-step"><div class="num">9</div><div><h3 id="set-kernel-arguments">Set kernel arguments</h3>
 <pre>clSetKernelArg(k, 0, sizeof(cl_mem), &amp;a);            /* buffer: pointer to the handle */
 clSetKernelArg(k, 3, sizeof(cl_uint), &amp;n);           /* value: must match kernel type */
 clSetKernelArg(k, 4, local_bytes, NULL);             /* __local pointer: size, NULL */</pre>
 <p>Arguments persist between launches. No <code>size_t</code>/<code>bool</code> kernel parameters.</p></div></div>
-<div class="cheat-step"><div class="num">10</div><div><h3>Copy inputs host → device</h3>
+<div class="cheat-step"><div class="num">10</div><div><h3 id="copy-inputs-host-device">Copy inputs host → device</h3>
 <pre>clEnqueueWriteBuffer(q, a, CL_TRUE, 0, bytes, host_a, 0, NULL, NULL);</pre>
 <p><code>CL_TRUE</code> = blocking. Non-blocking: keep <code>host_a</code> untouched until its event completes.</p></div></div>
-<div class="cheat-step"><div class="num">11</div><div><h3>Launch the kernel</h3>
+<div class="cheat-step"><div class="num">11</div><div><h3 id="launch-the-kernel">Launch the kernel</h3>
 <pre>size_t global[2] = { round_up(w, 16), round_up(h, 16) }, local[2] = { 16, 16 };
 clEnqueueNDRangeKernel(q, k, 2, NULL, global, local, 0, NULL, &amp;ev);</pre>
 <p>Always asynchronous. 1.2: <code>global</code> must be a multiple of <code>local</code>; <code>local</code> may be <code>NULL</code>. Guard with <code>if (id &lt; n)</code> in the kernel.</p></div></div>
-<div class="cheat-step"><div class="num">12</div><div><h3>Copy results device → host</h3>
+<div class="cheat-step"><div class="num">12</div><div><h3 id="copy-results-device-host">Copy results device → host</h3>
 <pre>clEnqueueReadBuffer(q, c, CL_TRUE, 0, bytes, host_c, 0, NULL, NULL);</pre>
 <p>In an in-order queue this waits for the kernel. Alternatives: <code>clEnqueueMapBuffer</code> / <code>clEnqueueUnmapMemObject</code>.</p></div></div>
-<div class="cheat-step"><div class="num">13</div><div><h3>Release everything</h3>
+<div class="cheat-step"><div class="num">13</div><div><h3 id="release-everything">Release everything</h3>
 <pre>clReleaseEvent(ev);  clReleaseKernel(k);  clReleaseProgram(prog);
 clReleaseMemObject(a);  clReleaseMemObject(c);
 clReleaseCommandQueue(q);  clReleaseContext(ctx);</pre>
@@ -193,6 +193,7 @@ clGetDeviceInfo(dev, CL_DEVICE_UUID, CL_UUID_SIZE, uuid, NULL);
 <script src="./js/notes.js"></script>
 <script src="./js/code.js"></script>
 <script src="./js/stepper.js"></script>
+<script src="./js/page-meta.js"></script>
 <script src="./js/core.js"></script>
 </body>
 </html>

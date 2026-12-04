@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="../css/site.css">
 <script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
 </head>
-<body data-root="../" data-page="m05">
+<body data-root="../" data-page="m05" data-mins="12">
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="layout">
 <aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
@@ -21,7 +21,7 @@
 <p class="lede">Every OpenCL program, from “hello world” to a physics engine, follows the same 13 steps on the host. Learn them once, in order, and every OpenCL program becomes readable.</p>
 
 <section class="goals">
-<h2>You will learn</h2>
+<h2 id="you-will-learn">You will learn</h2>
 <ul>
 <li>The 13 host API calls, in order, and the object each one creates.</li>
 <li>How data and commands get from your C program to the device and back.</li>
@@ -183,7 +183,7 @@ clang -std=c99 -O2 -DCL_SILENCE_DEPRECATION vector_add.c -o vector_add -framewor
 </div>
 
 <div class="quiz" data-quiz="m05">
-<h2>Quiz</h2>
+<h2 id="quiz">Quiz</h2>
 <div class="q" data-answer="2"><p class="q-text">1. Which object does everything else (buffers, programs, queues) belong to?</p>
 <ul><li>The platform</li><li>The command queue</li><li>The context</li></ul>
 <div class="why">The context is the container. Buffers, programs and queues are all created inside a context.</div></div>
@@ -210,6 +210,7 @@ clang -std=c99 -O2 -DCL_SILENCE_DEPRECATION vector_add.c -o vector_add -framewor
 <script src="../js/code.js"></script>
 <script src="../js/stepper.js"></script>
 <script src="../js/anims/pipeline.js"></script>
+<script src="../js/page-meta.js"></script>
 <script src="../js/core.js"></script>
 </body>
 </html>

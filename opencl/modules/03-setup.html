@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="../css/site.css">
 <script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
 </head>
-<body data-root="../" data-page="m03">
+<body data-root="../" data-page="m03" data-mins="10">
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="layout">
 <aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
@@ -21,7 +21,7 @@
 <p class="lede">By the end of this module you will have a working OpenCL toolchain, a list of the devices on your machine, and your first OpenCL program compiled and running.</p>
 
 <section class="goals">
-<h2>You will learn</h2>
+<h2 id="you-will-learn">You will learn</h2>
 <ul>
 <li>The four pieces you need: driver, ICD loader, headers, compiler.</li>
 <li>How to install them on Linux, Windows or macOS.</li>
@@ -67,7 +67,7 @@
 <h2 id="install">Install</h2>
 <div class="tabs" data-default-os="auto">
 <div class="tab-panel" data-tab="Linux">
-<h3>Debian / Ubuntu</h3>
+<h3 id="debian-ubuntu">Debian / Ubuntu</h3>
 <pre data-code data-lang="sh" data-title="terminal">
 # 1. Loader + headers + the clinfo tool
 sudo apt install ocl-icd-opencl-dev opencl-headers clinfo
@@ -87,7 +87,7 @@ clinfo -l
 <p>Drivers register themselves by dropping a small text file into <code>/etc/OpenCL/vendors/</code> (for example <code>pocl.icd</code>). That folder is where the loader looks.</p>
 </div>
 <div class="tab-panel" data-tab="Windows">
-<h3>Windows 10 / 11</h3>
+<h3 id="windows-10-11">Windows 10 / 11</h3>
 <ol>
 <li><b>Driver:</b> the normal graphics driver from NVIDIA, AMD or Intel already installs <code>OpenCL.dll</code> and registers itself. Update it to a recent version.</li>
 <li><b>SDK:</b> download the latest <b>OpenCL-SDK</b> release zip from the Khronos Group on GitHub (<code>KhronosGroup/OpenCL-SDK</code>, “Releases”) and unzip it, e.g. to <code>C:\OpenCL-SDK</code>. It contains <code>include\CL\cl.h</code> and <code>lib\OpenCL.lib</code>.<br>Alternative: <code>vcpkg install opencl</code>.</li>
@@ -102,7 +102,7 @@ vector_add.exe
 <p>To list devices, build and run our <code>devices.c</code> (below), which prints the same key facts as <code>clinfo</code>. CMake users: <code>cmake -B build -DCMAKE_PREFIX_PATH=C:\OpenCL-SDK</code>.</p>
 </div>
 <div class="tab-panel" data-tab="macOS">
-<h3>macOS</h3>
+<h3 id="macos">macOS</h3>
 <p>OpenCL ships with macOS as a <b>framework</b>, so there is nothing to install apart from Apple’s command line tools:</p>
 <pre data-code data-lang="sh" data-title="Terminal">
 xcode-select --install            # clang, make, headers
@@ -188,7 +188,7 @@ cd build            # on Windows: cd build\Release
 </table></div>
 
 <div class="quiz" data-quiz="m03">
-<h2>Quiz</h2>
+<h2 id="quiz">Quiz</h2>
 <div class="q" data-answer="1"><p class="q-text">1. Your program compiles and links, but at run time finds zero platforms. What’s missing?</p>
 <ul><li>The OpenCL headers</li><li>A driver (runtime) for some device, registered with the ICD loader</li><li>The <code>-lOpenCL</code> flag</li></ul>
 <div class="why">Headers and the loader library are enough to build. To actually run, the loader must find at least one vendor driver, e.g. via <code>/etc/OpenCL/vendors/*.icd</code> on Linux.</div></div>
@@ -211,6 +211,7 @@ cd build            # on Windows: cd build\Release
 <script src="../js/notes.js"></script>
 <script src="../js/code.js"></script>
 <script src="../js/stepper.js"></script>
+<script src="../js/page-meta.js"></script>
 <script src="../js/core.js"></script>
 </body>
 </html>

@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="../css/site.css">
 <script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
 </head>
-<body data-root="../" data-page="m06">
+<body data-root="../" data-page="m06" data-mins="11">
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="layout">
 <aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
@@ -21,7 +21,7 @@
 <p class="lede">When you launch a kernel you don’t call it once. You launch a whole grid of copies. This module is about that grid: how big it is, how it’s divided, and how each copy knows who it is.</p>
 
 <section class="goals">
-<h2>You will learn</h2>
+<h2 id="you-will-learn">You will learn</h2>
 <ul>
 <li>What an NDRange, a work-item and a work-group are.</li>
 <li>The ID functions (<code>get_global_id</code>, <code>get_local_id</code>, <code>get_group_id</code>…) and how they relate.</li>
@@ -150,7 +150,7 @@ gcc -std=c99 -O2 -I../common ndrange.c -o ndrange -lOpenCL
 <p>Compare with the visualizer at the top (8 × 4 with local 4 × 2): the same IDs. Try <code>./ndrange 10 4 4 2</code> to see the program refuse an invalid size.</p>
 
 <div class="quiz" data-quiz="m06">
-<h2>Quiz</h2>
+<h2 id="quiz">Quiz</h2>
 <div class="q" data-answer="1"><p class="q-text">1. A 1D launch has global size 256 and local size 64. What does <code>get_group_id(0)</code> return for the work-item with global ID 130?</p>
 <ul><li>1</li><li>2</li><li>130</li></ul>
 <div class="why">130 ÷ 64 = 2 remainder 2, so it’s in group 2 with local ID 2: 2 × 64 + 2 = 130.</div></div>
@@ -177,6 +177,7 @@ gcc -std=c99 -O2 -I../common ndrange.c -o ndrange -lOpenCL
 <script src="../js/code.js"></script>
 <script src="../js/stepper.js"></script>
 <script src="../js/anims/ndrange.js"></script>
+<script src="../js/page-meta.js"></script>
 <script src="../js/core.js"></script>
 </body>
 </html>

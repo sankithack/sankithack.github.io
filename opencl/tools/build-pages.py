@@ -10,7 +10,7 @@ Each source file starts with a meta block:
   anims: pipeline dataflow
   -->
 Run:  python3 tools/build-pages.py"""
-import os, re, glob, html
+import os, re, glob, html, json
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -25,7 +25,7 @@ SHELL = """<!doctype html>
 <link rel="stylesheet" href="{root}css/site.css">
 <script>(function(){{var t=null;try{{t=localStorage.getItem('oclz-theme');}}catch(e){{}}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));}})();</script>
 </head>
-<body data-root="{root}" data-page="{page}">
+<body data-root="{root}" data-page="{page}"{mins_attr}>
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="layout">
 <aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
@@ -42,10 +42,49 @@ SHELL = """<!doctype html>
 <script src="{root}js/notes.js"></script>
 <script src="{root}js/code.js"></script>
 <script src="{root}js/stepper.js"></script>
-{anim_scripts}<script src="{root}js/core.js"></script>
+{anim_scripts}<script src="{root}js/page-meta.js"></script>
+<script src="{root}js/core.js"></script>
 </body>
 </html>
 """
+
+def slugify(text, taken):
+    base = re.sub(r"[^a-z0-9]+", "-", html.unescape(re.sub(r"<[^>]+>", "", text)).lower()).strip("-")[:48] or "section"
+    slug, n = base, 2
+    while slug in taken:
+        slug, n = "%s-%d" % (base, n), n + 1
+    taken.add(slug)
+    return slug
+
+
+def add_heading_ids(body):
+    """Give every <h2>/<h3> a stable id so it can be linked, listed and searched."""
+    taken = set(re.findall(r'\sid="([^"]+)"', body))
+    def fix(m):
+        tag, attrs, inner = m.group(1), m.group(2), m.group(3)
+        if re.search(r'\sid="', attrs):
+            return m.group(0)
+        return "<%s%s id=\"%s\">%s</%s>" % (tag, attrs, slugify(inner, taken), inner, tag)
+    return re.sub(r"<(h[23])([^>]*)>(.*?)</\1>", fix, body, flags=re.S)
+
+
+def plain(fragment):
+    fragment = re.sub(r"<(script|style|svg)\b.*?</\1>", " ", fragment, flags=re.S)
+    fragment = re.sub(r"</?(?:a|b|i|em|strong|code|kbd|span|mark|sub|sup|small)\b[^>]*>", "", fragment)
+    fragment = re.sub(r"<[^>]+>", " ", fragment)
+    return " ".join(html.unescape(fragment).split())
+
+
+def sections(body):
+    """Split a page body into (heading, anchor, text) at each <h2>/<h3>."""
+    out, heads = [], list(re.finditer(r'<(h[123])[^>]*?(?:\sid="([^"]*)")?[^>]*>(.*?)</\1>', body, flags=re.S))
+    for i, h in enumerate(heads):
+        end = heads[i + 1].start() if i + 1 < len(heads) else len(body)
+        out.append((plain(h.group(3)), h.group(2) or "", plain(body[h.end():end]), h.group(1)))
+    return out
+
+
+index, minutes = [], {}
 
 for src in sorted(glob.glob(os.path.join(ROOT, "tools", "src", "*.html"))):
     text = open(src, encoding="utf-8").read()
@@ -54,7 +93,7 @@ for src in sorted(glob.glob(os.path.join(ROOT, "tools", "src", "*.html"))):
         raise SystemExit("missing meta block in " + src)
     meta = dict(line.split(":", 1) for line in m.group(1).splitlines() if line.strip())
     meta = {k.strip(): v.strip() for k, v in meta.items()}
-    body = text[m.end():].strip()
+    body = add_heading_ids(text[m.end():].strip())
     out = meta["out"]
     depth = out.count("/")
     root = "../" * depth if depth else "./"
@@ -62,10 +101,31 @@ for src in sorted(glob.glob(os.path.join(ROOT, "tools", "src", "*.html"))):
     anim_scripts = "".join('<script src="%sjs/anims/%s.js"></script>\n' % (root, a) for a in anims)
     title = meta["title"]
     title_full = title if meta.get("page") == "home" else title + " · OpenCL from Zero"
-    page = SHELL.format(title_full=html.escape(title_full), desc=html.escape(meta.get("desc", "An interactive OpenCL course for complete beginners.")),
+    pid = meta.get("page", "")
+    mins_attr = ""
+    if re.match(r"m\d\d$", pid):
+        # ~160 words a minute, a minute per animation, two for the quiz and code
+        mins = max(5, round(len(plain(body).split()) / 160 + len(anims) + 2))
+        minutes[pid] = mins
+        mins_attr = ' data-mins="%d"' % mins
+    if pid != "glossary":
+        for head, anchor, txt, level in sections(body):
+            if level == "h2" and head.lower() == "you will learn":
+                continue
+            index.append({"u": out, "t": re.sub(r"^\d+\.\s*", "", title), "h": "" if level == "h1" else head,
+                          "a": "" if level == "h1" else anchor, "x": txt[:1500]})
+    page = SHELL.format(mins_attr=mins_attr, title_full=html.escape(title_full), desc=html.escape(meta.get("desc", "An interactive OpenCL course for complete beginners.")),
                         root=root, page=meta.get("page", ""), wide=" wide" if meta.get("wide") == "true" else "",
                         body=body, anim_scripts=anim_scripts)
     dest = os.path.join(ROOT, out)
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     open(dest, "w", encoding="utf-8").write(page)
     print("built", out)
+
+open(os.path.join(ROOT, "js", "page-meta.js"), "w", encoding="utf-8").write(
+    "/* Generated by tools/build-pages.py: estimated reading minutes per module. */\n"
+    "window.PAGE_MINS = " + json.dumps(minutes, sort_keys=True) + ";\n")
+open(os.path.join(ROOT, "js", "search-data.js"), "w", encoding="utf-8").write(
+    "/* Generated by tools/build-pages.py: one entry per page section, for the course search. */\n"
+    "window.SEARCH_INDEX = " + json.dumps(index, ensure_ascii=False, separators=(",", ":")) + ";\n")
+print("wrote js/page-meta.js and js/search-data.js (%d sections)" % len(index))

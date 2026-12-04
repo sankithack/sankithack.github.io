@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="../css/site.css">
 <script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
 </head>
-<body data-root="../" data-page="m07">
+<body data-root="../" data-page="m07" data-mins="12">
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="layout">
 <aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
@@ -21,7 +21,7 @@
 <p class="lede">On a GPU, <em>where</em> your data lives matters as much as what you compute. OpenCL gives you four kinds of device memory, each with a different size, speed and set of work-items that can see it.</p>
 
 <section class="goals">
-<h2>You will learn</h2>
+<h2 id="you-will-learn">You will learn</h2>
 <ul>
 <li>The four address spaces: <code>__global</code>, <code>__constant</code>, <code>__local</code>, <code>__private</code>.</li>
 <li>Who can see each one, how big and fast it is, and how to allocate it.</li>
@@ -69,13 +69,13 @@ clSetKernelArg(kernel, 3, local_size * sizeof(float), NULL);
 <div data-code data-file="05_image/image.cl" data-lines="48-68"></div>
 
 <h2 id="each">Each space in more detail</h2>
-<h3>Global memory</h3>
+<h3 id="global-memory">Global memory</h3>
 <p>The device’s main memory: gigabytes, with high <b>bandwidth</b> (hundreds of GB/s on a discrete GPU) but a long <b>latency</b> of hundreds of clock cycles per access. GPUs hide that latency by keeping many work-items in flight and switching to others while some wait. That’s one reason to launch far more work-items than there are processing elements.</p>
-<h3>Constant memory</h3>
+<h3 id="constant-memory">Constant memory</h3>
 <p>Read-only data with a dedicated cache. It is fastest when <b>all work-items read the same address</b> at the same time (the value is broadcast), as with filter weights or physical constants. It is limited in size: query <code>CL_DEVICE_MAX_CONSTANT_BUFFER_SIZE</code> (at least 64 KiB).</p>
-<h3>Local memory</h3>
+<h3 id="local-memory">Local memory</h3>
 <p>A small scratchpad on the compute unit (typically 32–64 KiB, query <code>CL_DEVICE_LOCAL_MEM_SIZE</code>), shared by one work-group. It isn’t filled automatically: you load it from global memory yourself, <code>barrier()</code>, and then reuse the values many times. That pattern, <b>tiling</b>, gives big speedups in Module 10. The more local memory each group uses, the fewer groups fit on a compute unit at once.</p>
-<h3>Private memory</h3>
+<h3 id="private-memory">Private memory</h3>
 <p>Per-work-item variables, normally held in registers. It is very fast, but the register file is shared by all resident work-items, so a kernel that uses many registers lets fewer work-items run at once (lower <b>occupancy</b>). Large private arrays may “spill” into slow global memory.</p>
 
 <div class="callout mistake">
@@ -120,7 +120,7 @@ clEnqueueUnmapMemObject(queue, buf, p, 0, NULL, NULL);   /* hand it back to the 
 </div>
 
 <div class="quiz" data-quiz="m07">
-<h2>Quiz</h2>
+<h2 id="quiz">Quiz</h2>
 <div class="q" data-answer="2"><p class="q-text">1. Which memory is shared by the work-items of one work-group, and only them?</p>
 <ul><li><code>__global</code></li><li><code>__private</code></li><li><code>__local</code></li></ul>
 <div class="why">Local memory belongs to one work-group. Global is shared by everyone; private by nobody.</div></div>
@@ -148,6 +148,7 @@ clEnqueueUnmapMemObject(queue, buf, p, 0, NULL, NULL);   /* hand it back to the 
 <script src="../js/stepper.js"></script>
 <script src="../js/anims/memory.js"></script>
 <script src="../js/anims/dataflow.js"></script>
+<script src="../js/page-meta.js"></script>
 <script src="../js/core.js"></script>
 </body>
 </html>

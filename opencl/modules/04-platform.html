@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="../css/site.css">
 <script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
 </head>
-<body data-root="../" data-page="m04">
+<body data-root="../" data-page="m04" data-mins="8">
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="layout">
 <aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
@@ -21,7 +21,7 @@
 <p class="lede">OpenCL describes every computer with the same simple picture: one host, and devices made of compute units made of processing elements. Learn this picture and every piece of hardware looks alike.</p>
 
 <section class="goals">
-<h2>You will learn</h2>
+<h2 id="you-will-learn">You will learn</h2>
 <ul>
 <li>The five words of the platform model: host, platform, device, compute unit, processing element.</li>
 <li>How those words map onto real NVIDIA, AMD, Intel and CPU hardware.</li>
@@ -136,7 +136,7 @@
 </div>
 
 <div class="quiz" data-quiz="m04">
-<h2>Quiz</h2>
+<h2 id="quiz">Quiz</h2>
 <div class="q" data-answer="1"><p class="q-text">1. What is an OpenCL <b>platform</b>?</p>
 <ul><li>A physical GPU</li><li>One vendor’s installed OpenCL implementation (driver), which exposes one or more devices</li><li>The operating system</li></ul>
 <div class="why">A platform is an implementation such as NVIDIA’s or PoCL. Devices belong to platforms.</div></div>
@@ -159,6 +159,7 @@
 <script src="../js/notes.js"></script>
 <script src="../js/code.js"></script>
 <script src="../js/stepper.js"></script>
+<script src="../js/page-meta.js"></script>
 <script src="../js/core.js"></script>
 </body>
 </html>

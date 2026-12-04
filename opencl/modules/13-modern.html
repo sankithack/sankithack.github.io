@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="../css/site.css">
 <script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));})();</script>
 </head>
-<body data-root="../" data-page="m13">
+<body data-root="../" data-page="m13" data-mins="14">
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="layout">
 <aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
@@ -21,7 +21,7 @@
 <p class="lede">Everything so far was OpenCL 1.2, which runs everywhere. This module covers the two current versions: <b>OpenCL 3.0</b>, which made every newer feature optional, and <b>OpenCL 3.1</b> (May 2026), which made a carefully chosen set of them mandatory again. You will learn to ask a device what it supports and to use new features without breaking on older devices.</p>
 
 <section class="goals">
-<h2>You will learn</h2>
+<h2 id="you-will-learn">You will learn</h2>
 <ul>
 <li>Why OpenCL 3.0 is “1.2 plus optional features”, and how to query those features from the host and test them in a kernel.</li>
 <li>What OpenCL 3.1 made mandatory: sub-groups, SPIR-V, integer dot products, suggested work-group sizes, device UUIDs and more.</li>
@@ -51,7 +51,7 @@
 <h2 id="v30">OpenCL 3.0: 1.2 plus optional features</h2>
 <p>An OpenCL 3.0 device must support everything in 1.2. Every feature added in 2.0, 2.1 and 2.2 is <b>optional</b>: a 3.0 device may or may not have shared virtual memory, device-side enqueue, pipes, the generic address space, C11-style atomics or sub-groups. So <b>your 1.2 code runs unchanged on any 3.0 device</b>, and for anything newer you must ask first.</p>
 
-<h3>Asking from the host</h3>
+<h3 id="asking-from-the-host">Asking from the host</h3>
 <p>OpenCL 3.0 added queries that describe exactly what a device supports. Many return arrays of <code>cl_name_version</code>: a name plus a version packed into one number, which you unpack with <code>CL_VERSION_MAJOR()</code> and <code>CL_VERSION_MINOR()</code>.</p>
 <div class="table-wrap"><table>
 <tr><th>Query (OpenCL 3.0)</th><th>Tells you</th></tr>
@@ -69,7 +69,7 @@
 <p>This function from the example prints the most useful ones:</p>
 <div data-code data-file="09_modern/modern.c" data-lines="62-122" data-notes="09_modern/modern.c"></div>
 
-<h3>Asking from the kernel</h3>
+<h3 id="asking-from-the-kernel">Asking from the kernel</h3>
 <p>Inside a kernel, the compiler defines a <b>feature macro</b> for every optional feature the device has, so you can test it with the preprocessor:</p>
 <pre data-code data-lang="cl" data-title="feature macros in OpenCL C 3.0">
 #ifdef __opencl_c_subgroups
@@ -96,7 +96,7 @@
 </div>
 <div data-code data-file="09_modern/modern.c" data-lines="179-187" data-notes="09_modern/modern.c"></div>
 
-<h3>Headers and host API</h3>
+<h3 id="headers-and-host-api">Headers and host API</h3>
 <ul>
 <li>Set <code>#define CL_TARGET_OPENCL_VERSION 300</code> (or <code>310</code> for 3.1) before including <code>CL/cl.h</code> to see the newer functions and constants. The value says which API you <i>compile against</i>, not what the device supports, so you still check the device at run time.</li>
 <li>From 2.0 on, <code>clCreateCommandQueue</code> is deprecated in favour of <code>clCreateCommandQueueWithProperties(ctx, device, props, &amp;err)</code>, where <code>props</code> is a 0-terminated list such as <code>{CL_QUEUE_PROPERTIES, CL_QUEUE_PROFILING_ENABLE, 0}</code>. The old call still works; define <code>CL_USE_DEPRECATED_OPENCL_1_2_APIS</code> to silence the warning if you must support 1.2 devices too.</li>
@@ -120,7 +120,7 @@
 </table></div>
 <p>The promoted extensions keep working under their old names. In the core API they lose the <code>KHR</code> suffix: <code>CL_DEVICE_UUID_KHR</code> becomes <code>CL_DEVICE_UUID</code> with the <b>same numeric value</b>, and <code>clGetKernelSuggestedLocalWorkSizeKHR</code> becomes <code>clGetKernelSuggestedLocalWorkSize</code>.</p>
 
-<h3>Other changes in 3.1</h3>
+<h3 id="other-changes-in-3-1">Other changes in 3.1</h3>
 <ul>
 <li><b>OpenCL C 3.1</b>: build with <code>-cl-std=CL3.1</code>; then <code>__OPENCL_C_VERSION__</code> is 310 (<code>CL_VERSION_3_1</code>). The shuffle, rotate and extended bit-operation functions are then available without testing their extension macros (the spec says “the extension macro <i>or</i> OpenCL C 3.1 or newer”).</li>
 <li><code>printf</code> in kernels accepts the <code>z</code> and <code>t</code> length modifiers, so <code>printf("%zu\n", get_global_id(0))</code> is now correct.</li>
@@ -170,7 +170,7 @@
 <p>Notice what happened: the device is 3.0, so the program built with <code>-cl-std=CL3.0</code> and used <code>sub_group_reduce_add</code> and <code>sub_group_shuffle</code> (the latter through the extension). It has no integer-dot-product support, so <code>dot_int8</code> used the hand-written fallback. On a 3.1 device every line of the “3.1 core features” list says <i>core</i>.</p>
 
 <div class="quiz" data-quiz="m13">
-<h2>Quiz</h2>
+<h2 id="quiz">Quiz</h2>
 <div class="q" data-answer="1"><p class="q-text">1. Your kernel uses <code>sub_group_reduce_add</code>, and the device is OpenCL 3.0. What must be true?</p>
 <ul><li>Nothing: every 3.0 device has sub-groups</li><li>The device supports sub-groups: the <code>__opencl_c_subgroups</code> feature (building with <code>-cl-std=CL3.0</code>) or the <code>cl_khr_subgroups</code> extension</li><li>The device must be a GPU</li></ul>
 <div class="why">In 3.0 sub-groups are optional. They became mandatory only in OpenCL 3.1.</div></div>
@@ -197,6 +197,7 @@
 <script src="../js/code.js"></script>
 <script src="../js/stepper.js"></script>
 <script src="../js/anims/subgroup.js"></script>
+<script src="../js/page-meta.js"></script>
 <script src="../js/core.js"></script>
 </body>
 </html>
