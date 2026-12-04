@@ -92,7 +92,7 @@
     MODULES.forEach(function (m, i) {
       var cur = m.id === PAGE ? ' aria-current="page"' : '';
       var done = progress.done[m.id] ? ' class="done"' : '';
-      h += '<li><a href="' + moduleHref(m) + '"' + cur + done + '><span class="nav-num" aria-hidden="true">' +
+      h += '<li' + (progress.done[m.id] ? ' class="done-li"' : '') + '><a href="' + moduleHref(m) + '"' + cur + done + '><span class="nav-num" aria-hidden="true">' +
            (progress.done[m.id] ? '✓' : (i + 1)) + '</span><span>' + m.title +
            (progress.done[m.id] ? '<span class="sr-only" style="position:absolute;left:-9999px"> (complete)</span>' : '') + '</span></a></li>';
     });
@@ -182,10 +182,10 @@
     row.appendChild(status);
     end.appendChild(row);
     var pager = el('nav', { 'class': 'pager', 'aria-label': 'Previous and next module' });
-    if (idx > 0) pager.appendChild(el('a', { href: MODULES[idx - 1].file, 'class': 'prev' }, '<small>← Previous</small>' + (idx) + '. ' + MODULES[idx - 1].title));
-    else pager.appendChild(el('a', { href: ROOT + 'index.html', 'class': 'prev' }, '<small>← Back to</small>Course home'));
-    if (idx < MODULES.length - 1) pager.appendChild(el('a', { href: MODULES[idx + 1].file, 'class': 'next' }, '<small>Next →</small>' + (idx + 2) + '. ' + MODULES[idx + 1].title));
-    else pager.appendChild(el('a', { href: ROOT + 'cheatsheet.html', 'class': 'next' }, '<small>Next →</small>API cheat sheet'));
+    if (idx > 0) pager.appendChild(el('a', { href: MODULES[idx - 1].file, 'class': 'prev' }, '<small>Previous</small>' + (idx) + '. ' + MODULES[idx - 1].title));
+    else pager.appendChild(el('a', { href: ROOT + 'index.html', 'class': 'prev' }, '<small>Back to</small>Course home'));
+    if (idx < MODULES.length - 1) pager.appendChild(el('a', { href: MODULES[idx + 1].file, 'class': 'next' }, '<small>Next</small>' + (idx + 2) + '. ' + MODULES[idx + 1].title));
+    else pager.appendChild(el('a', { href: ROOT + 'cheatsheet.html', 'class': 'next' }, '<small>Next</small>API cheat sheet'));
     end.appendChild(pager);
     content.appendChild(end);
   }
@@ -194,21 +194,72 @@
   function buildHomeGrid() {
     var grid = document.getElementById('module-grid');
     if (!grid) return;
+    var started = Object.keys(progress.done).length > 0;
+    var next = MODULES.filter(function (m) { return !progress.done[m.id]; })[0];
     var h = '';
     MODULES.forEach(function (m, i) {
-      h += '<a class="module-card' + (progress.done[m.id] ? ' done' : '') + '" href="modules/' + m.file + '">' +
-           '<span class="n">MODULE ' + (i + 1) + (MINS[m.id] ? '<span class="mins"> · ' + MINS[m.id] + ' min</span>' : '') +
-           '</span><h3>' + m.title + '</h3><p>' + m.desc + '</p></a>';
+      var done = !!progress.done[m.id], isNext = started && next === m;
+      h += '<li class="' + (done ? 'done' : '') + (isNext ? ' next' : '') + '"><a href="modules/' + m.file + '">' +
+           '<span class="cm-num" aria-hidden="true">' + (done ? '✓' : (i + 1)) + '</span>' +
+           '<span class="cm-body"><span class="cm-title">' + m.title + '</span><span class="cm-desc">' + m.desc + '</span></span>' +
+           '<span class="cm-meta">' + (done ? 'Done' : isNext ? 'Up next' : (MINS[m.id] ? MINS[m.id] + ' min' : '')) + '</span>' +
+           '<span class="sr-only"> (module ' + (i + 1) + (done ? ', complete' : '') + ')</span></a></li>';
     });
     grid.innerHTML = h;
     var cont = document.getElementById('continue-link');
-    if (cont) {
-      var next = MODULES.filter(function (m) { return !progress.done[m.id]; })[0];
-      if (next && Object.keys(progress.done).length) {
-        cont.href = 'modules/' + next.file;
-        cont.textContent = 'Continue: ' + (MODULES.indexOf(next) + 1) + '. ' + next.title + ' →';
+    if (cont && next && started) {
+      cont.href = 'modules/' + next.file;
+      cont.textContent = 'Continue with module ' + (MODULES.indexOf(next) + 1);
+    }
+  }
+
+  /* ---------- home hero: one kernel launch, dispatched a work-group at a time ---------- */
+  function buildHeroGrid() {
+    var fig = document.getElementById('hero-grid');
+    if (!fig) return;
+    var NS = 'http://www.w3.org/2000/svg', C = 16, R = 8, G = 4, S = 16, g1 = 3, g2 = 10, CUS = 4;
+    function pos(i) { return i * (S + g1) + Math.floor(i / G) * (g2 - g1); }
+    var W = pos(C - 1) + S, H = pos(R - 1) + S;
+    var svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', 'A grid of 128 work-items in 8 work-groups of 16; groups light up four at a time as compute units run them.');
+    var groups = [];
+    for (var gy = 0; gy < R / G; gy++) for (var gx = 0; gx < C / G; gx++) groups.push([]);
+    for (var y = 0; y < R; y++) for (var x = 0; x < C; x++) {
+      var r = document.createElementNS(NS, 'rect');
+      r.setAttribute('x', pos(x)); r.setAttribute('y', pos(y));
+      r.setAttribute('width', S); r.setAttribute('height', S); r.setAttribute('rx', 2.5);
+      r.setAttribute('class', 'wi');
+      var t = document.createElementNS(NS, 'title');
+      t.textContent = 'work-item (' + x + ', ' + y + '), group (' + Math.floor(x / G) + ', ' + Math.floor(y / G) + ')';
+      r.appendChild(t);
+      svg.appendChild(r);
+      groups[Math.floor(y / G) * (C / G) + Math.floor(x / G)].push(r);
+    }
+    fig.insertBefore(svg, fig.firstChild);
+    var timers = [];
+    function setAll(cls) { groups.forEach(function (g) { g.forEach(function (r) { r.setAttribute('class', 'wi ' + cls); }); }); }
+    function run() {
+      timers.forEach(clearTimeout); timers = [];
+      var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (reduce) { setAll('done'); return; }
+      setAll('');
+      var wave = 0;
+      for (var start = 0; start < groups.length; start += CUS, wave++) {
+        (function (w, first) {
+          for (var k = first; k < Math.min(first + CUS, groups.length); k++) {
+            (function (g, k) {
+              timers.push(setTimeout(function () { g.forEach(function (r) { r.setAttribute('class', 'wi run'); }); }, 350 + w * 1100 + (k - first) * 90));
+              timers.push(setTimeout(function () { g.forEach(function (r, j) { r.setAttribute('class', 'wi done'); }); }, 350 + w * 1100 + 750 + (k - first) * 90));
+            })(groups[k], k);
+          }
+        })(wave, start);
       }
     }
+    var btn = document.getElementById('hero-replay');
+    if (btn) btn.addEventListener('click', run);
+    run();
   }
 
   /* ---------- glossary tooltips ---------- */
@@ -457,7 +508,9 @@
     var mins = body.getAttribute('data-mins');
     var kicker = document.querySelector('.content > .kicker');
     if (!mins || !kicker || /^m\d\d$/.test(PAGE) === false) return;
-    kicker.appendChild(el('span', { 'class': 'read-time' }, ' · about ' + mins + ' min'));
+    var idx = MODULES.map(function (m) { return m.id; }).indexOf(PAGE);
+    if (idx >= 0 && /^Module \d+$/.test(kicker.textContent.trim())) kicker.textContent = 'Module ' + (idx + 1) + ' of ' + MODULES.length;
+    kicker.appendChild(el('span', { 'class': 'read-time' }, mins + ' min read'));
   }
 
   /* ---------- heading links and the "On this page" contents ---------- */
@@ -481,7 +534,7 @@
     return c.textContent.trim();
   }
   function buildToc(heads) {
-    if (heads.length < 3 || PAGE === 'glossary') return;
+    if (heads.length < 3 || PAGE === 'glossary' || PAGE === 'home') return;
     var main = document.querySelector('.main');
     var content = document.querySelector('.content');
     function list() {
@@ -700,6 +753,7 @@
     buildTopbar();
     bindThemeButtons();
     buildHomeGrid();
+    buildHeroGrid();
     buildModuleEnd();
     initTabs();
     if (window.AnimKit) window.AnimKit.initAll();

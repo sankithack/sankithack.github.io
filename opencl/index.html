@@ -17,11 +17,15 @@
 <header class="topbar"></header>
 <main id="main" class="content">
 <section class="hero">
-<p class="kicker">An interactive course</p>
-<h1>OpenCL from Zero</h1>
+<div class="hero-text">
+<h1 class="hero-title">OpenCL<br>from Zero</h1>
 <p class="lede">Learn to program GPUs and other parallel processors with OpenCL, starting from “what is a GPU?”. You need basic C (variables, loops, functions, arrays) and no graphics knowledge at all.</p>
-<div class="pill-row"><span class="pill">14 modules</span><span class="pill">13 step-through animations</span><span class="pill">10 complete, tested programs</span><span class="pill">quiz in every module</span><span class="pill">OpenCL 1.2, 3.0 and 3.1</span><span class="pill">works offline</span></div>
-<p><a class="btn primary" id="continue-link" href="modules/01-why.html">Start with Module 1 →</a> <a class="btn" href="cheatsheet.html">API cheat sheet</a> <a class="btn" href="glossary.html">Glossary</a></p>
+<p class="hero-facts">14 modules with step-through animations and a quiz each, plus 10 complete C programs that were compiled and run while the course was written. Covers OpenCL 1.2, 3.0 and 3.1, and works offline.</p>
+<p class="hero-actions"><a class="btn primary" id="continue-link" href="modules/01-why.html">Start with module 1</a> <a class="btn" href="cheatsheet.html">API cheat sheet</a> <a class="btn" href="glossary.html">Glossary</a></p>
+</div>
+<figure class="hero-grid" id="hero-grid">
+<figcaption>One kernel launch: 128 work-items in 8 work-groups. A device with 4 compute units runs 4 groups at a time. <button class="linkish" type="button" id="hero-replay">Run it again</button></figcaption>
+</figure>
 </section>
 
 <h2 id="goals">By the end you will be able to</h2>
@@ -34,7 +38,7 @@
 </ol>
 
 <h2 id="modules">Modules</h2>
-<div id="module-grid" class="module-grid"></div>
+<ol id="module-grid" class="course-map"></ol>
 
 <h2 id="how">How to use this course</h2>
 <div class="table-wrap"><table>
@@ -42,7 +46,7 @@
 <tr><td><b>Animations</b> with ⏮ ◀ ▶ Play, Step ▶ and a speed slider</td><td>Step through at your own pace and read the explanation beside each step. After clicking inside an animation, <kbd>←</kbd> <kbd>→</kbd> step, <kbd>Space</kbd> plays or pauses, <kbd>Home</kbd> resets.</td></tr>
 <tr><td>Code with <b>●</b> next to line numbers</td><td>Click the line (or Tab to it and press <kbd>Enter</kbd>) to see what it does. Every block has <b>Copy</b>, and example files have <b>Download</b>.</td></tr>
 <tr><td><span class="term" data-term="kernel">Dotted underlined</span> words</td><td>Hover or focus them for a definition. All terms are in the <a href="glossary.html">glossary</a>.</td></tr>
-<tr><td>Coloured boxes</td><td>💡 tips, ⚠️ common mistakes, 🔀 differences in OpenCL 2.x/3.0/3.1, 🧭 everyday analogies.</td></tr>
+<tr><td>Notes with a coloured rule</td><td>The colour of the rule says what kind of note it is: <span class="key key-tip">green</span> tips, <span class="key key-mistake">red</span> common mistakes, <span class="key key-version">violet</span> differences in OpenCL 2.x/3.0/3.1, <span class="key key-analogy">amber</span> everyday analogies.</td></tr>
 <tr><td><b>Search</b> at the top of the menu, and <b>On this page</b> beside or above each module</td><td>Press <kbd>/</kbd> or <kbd>Ctrl</kbd>+<kbd>K</kbd> on any page to search every module, the cheat sheet and the glossary. Hover a heading and click <b>#</b> to copy a link straight to that section.</td></tr>
 <tr><td>A quiz at the end of each module</td><td>Answers come with explanations. Mark the module complete to track your progress (saved in this browser only).</td></tr>
 </table></div>
