@@ -2,6 +2,9 @@
 #
 #   make            build every example into its own folder
 #   make run        build, then run every example
+#   make datagraph  build the Vulkan data graph programs (10_data_graph); needs
+#                   Vulkan headers 1.4.332 or newer:
+#                   make datagraph VULKAN_INCLUDE=/path/to/Vulkan-Headers/include
 #   make clean      remove the programs and generated images
 #
 # Windows: use CMakeLists.txt (cmake -B build && cmake --build build) or the
@@ -44,7 +47,18 @@ run: all
 	  echo; \
 	done
 
-clean:
-	rm -f $(PROGRAMS) 05_image/*.ppm 05_image/*.pgm
+# Vulkan, not OpenCL, so these are not part of "make all".
+DATAGRAPH = 10_data_graph/cache_header 10_data_graph/dg_probe 10_data_graph/dg_run
 
-.PHONY: all run clean
+datagraph: $(DATAGRAPH)
+
+10_data_graph/cache_header: 10_data_graph/cache_header.c
+	$(CC) -std=c99 -O2 -Wall -Wextra $< -o $@
+
+10_data_graph/dg_%: 10_data_graph/dg_%.c 10_data_graph/dg_common.h
+	$(CC) -std=c99 -O2 -Wall -Wextra $(if $(VULKAN_INCLUDE),-I$(VULKAN_INCLUDE)) $< -o $@ -lvulkan
+
+clean:
+	rm -f $(PROGRAMS) $(DATAGRAPH) 05_image/*.ppm 05_image/*.pgm
+
+.PHONY: all run datagraph clean

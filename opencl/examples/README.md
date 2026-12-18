@@ -112,6 +112,24 @@ gcc -std=c99 -O2 -DCL_TARGET_OPENCL_VERSION=310 -I../common modern.c -o modern -
 With an older loader that build fails to link (`undefined reference to
 clGetKernelSuggestedLocalWorkSize`). The default build works with any loader.
 
+## Vulkan data graphs (`10_data_graph`)
+
+These three programs go with the deep dive on `VK_QCOM_data_graph_model`. They
+use Vulkan, not OpenCL, so `make` leaves them out:
+
+```sh
+make datagraph VULKAN_INCLUDE=/path/to/Vulkan-Headers/include
+```
+
+* `cache_header` checks the 28-byte header of a compiled model. Runs anywhere.
+* `dg_probe` lists the data graph engines of every Vulkan device.
+* `dg_run` runs one model on the NPU. It needs a Snapdragon device with the
+  extension and a model built with Qualcomm's tools. It was compiled and
+  checked against a fake driver, not run on real hardware.
+
+`dg_probe` and `dg_run` need Vulkan headers 1.4.332 or newer
+(https://github.com/KhronosGroup/Vulkan-Headers) and a Vulkan loader.
+
 ## Troubleshooting
 
 * `CL_PLATFORM_NOT_FOUND_KHR (-1001)` or "No OpenCL platforms": no driver is

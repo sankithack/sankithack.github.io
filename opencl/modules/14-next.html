@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="../icons/icon-192.png">
 <script>(function(){var t=null;try{t=localStorage.getItem('oclz-theme');}catch(e){}document.documentElement.setAttribute('data-theme',t||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));var z=null;try{z=localStorage.getItem('oclz-size');}catch(e){}if(z)document.documentElement.style.setProperty('--text-scale',z);})();</script>
 </head>
-<body data-root="../" data-page="m14" data-mins="8">
+<body data-root="../" data-page="m14" data-mins="9">
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="layout">
 <aside class="sidebar" id="sidebar" aria-label="Course navigation"></aside>
@@ -70,6 +70,7 @@
 <tr><td><b>Metal</b> (Apple)</td><td>GPU compute on macOS and iOS (OpenCL’s successor there)</td><td>threads / threadgroups, <code>threadgroup</code> memory</td></tr>
 <tr><td><b>WebGPU</b></td><td>GPU compute inside the browser</td><td>WGSL compute shaders, <code>workgroup</code> memory, <code>workgroupBarrier()</code></td></tr>
 </table></div>
+<p>Curious how Vulkan reaches beyond the GPU? The deep dive <a href="vulkan-data-graph.html">Running AI models from Vulkan</a> explains Qualcomm’s <code>VK_QCOM_data_graph_model</code>: why it was added, what it’s for, and how to run a neural network on a phone’s NPU.</p>
 <p>For comparison, vector addition in SYCL 2020 (single source: host and kernel in one C++ file):</p>
 <pre data-code data-lang="c" data-title="vector_add.cpp (SYCL 2020, for comparison)">
 #include <sycl/sycl.hpp>

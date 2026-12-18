@@ -56,3 +56,16 @@ foreach(entry ${EXAMPLES})
                     $<TARGET_FILE_DIR:${name}>/${name}.cl)
     endif()
 endforeach()
+
+# Vulkan data graph programs (10_data_graph). cache_header needs nothing extra;
+# the other two need Vulkan headers 1.4.332 or newer:
+#   cmake -B build -DBUILD_DATA_GRAPH=ON [-DVulkan_INCLUDE_DIR=/path/to/include]
+add_executable(cache_header 10_data_graph/cache_header.c)
+option(BUILD_DATA_GRAPH "Build dg_probe and dg_run (needs new Vulkan headers)" OFF)
+if(BUILD_DATA_GRAPH)
+    find_package(Vulkan REQUIRED)
+    foreach(name dg_probe dg_run)
+        add_executable(${name} 10_data_graph/${name}.c)
+        target_link_libraries(${name} PRIVATE Vulkan::Vulkan)
+    endforeach()
+endif()

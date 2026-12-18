@@ -1,0 +1,24 @@
+1. a data graph model (28 bytes)
+  headerSize       28
+  headerVersion    1000629000
+  cacheType        0
+  cacheVersion     1
+  toolchainVersion "2.0.0"
+  -> header OK, try to create the pipeline
+
+2. a cache saved by vkGetPipelineCacheData (28 bytes)
+  headerSize       32
+  headerVersion    1
+  -> an ordinary pipeline cache, not a model
+
+3. a cache type from the future (28 bytes)
+  headerSize       28
+  headerVersion    1000629000
+  cacheType        7
+  cacheVersion     1
+  toolchainVersion "2.0.0"
+  -> unknown cacheType
+
+4. a truncated download (20 bytes)
+  -> too small to hold a header
+

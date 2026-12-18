@@ -554,3 +554,6 @@ h2:hover .anchor, h3:hover .anchor, .anchor:focus-visible { opacity: 1; }
 .file-actions:has(#import-progress:focus-visible) label.btn { outline: 3px solid var(--accent); outline-offset: 2px; }
 .file-status { font-family: var(--sans); color: var(--accent); min-height: 1.4em; }
 @media print { .check { display: none !important; } }
+
+/* a code name inside a page title: no box, or it would cover the line above */
+.content h1 code { background: none; border: 0; padding: 0; font-size: .82em; overflow-wrap: anywhere; }

@@ -19,6 +19,9 @@
     { id: 'm13', file: '13-modern.html', title: 'Modern OpenCL: 3.0 and 3.1', desc: 'Optional features and how to query them, what 3.1 made mandatory, sub-groups, and portable code.' },
     { id: 'm14', file: '14-next.html', title: 'Where to go next', desc: 'SYCL, CUDA, HIP, Vulkan compute, libraries, the official specs and project ideas.' }
   ];
+  var DIVES = [
+    { id: 'vkgraph', file: 'modules/vulkan-data-graph.html', title: 'AI models on the NPU with Vulkan' }
+  ];
   var EXTRAS = [
     { id: 'cheatsheet', file: 'cheatsheet.html', title: 'API cheat sheet' },
     { id: 'glossary', file: 'glossary.html', title: 'Key terms glossary' },
@@ -120,7 +123,12 @@
            (progress.done[m.id] ? '✓' : (i + 1)) + '</span><span>' + m.title +
            (progress.done[m.id] ? '<span class="sr-only" style="position:absolute;left:-9999px"> (complete)</span>' : '') + '</span></a></li>';
     });
-    h += '</ol><div class="nav-group">Reference</div><ul class="nav-list">';
+    h += '</ol><div class="nav-group">Deep dive</div><ul class="nav-list">';
+    DIVES.forEach(function (x) {
+      h += '<li><a href="' + ROOT + x.file + '"' + (x.id === PAGE ? ' aria-current="page"' : '') +
+           '><span class="nav-num" aria-hidden="true">+</span><span>' + x.title + '</span></a></li>';
+    });
+    h += '</ul><div class="nav-group">Reference</div><ul class="nav-list">';
     EXTRAS.forEach(function (x) {
       var cur = x.id === PAGE ? ' aria-current="page"' : '';
       var miss = x.id === 'review' ? missedCount() : 0;

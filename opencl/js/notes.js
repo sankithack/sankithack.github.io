@@ -364,3 +364,40 @@ NOTES['09_modern/modern.cl'] = [
   ['out[i] = dot(a[i], b[i]);', 'One built-in call: a₀b₀ + a₁b₁ + a₂b₂ + a₃b₃ on signed bytes, often a single hardware instruction.'],
   ['int4 x = convert_int4(a[i]);', 'Fallback: widen to 32-bit ints, then multiply and add by hand.']
 ];
+
+NOTES['10_data_graph/cache_header.c'] = [
+  ['static uint32_t get_u32', 'Builds a 32-bit number from four bytes, smallest first. This gives the right answer on any CPU, and it never reads a misaligned address.'],
+  ['static void put_u32', 'The reverse, used only to make the demo headers.'],
+  ['static const char *check_header', 'Returns <code>NULL</code> when the header is usable, or a message saying what is wrong.'],
+  ['size < HEADER_SIZE', 'Check the length <b>first</b>. Otherwise a truncated file makes the later lines read past the end of the buffer.'],
+  ['HEADER_VERSION_ONE', '1 is an ordinary pipeline cache, the kind Vulkan apps save to speed up the next launch. Its header is 32 bytes long.'],
+  ['!= HEADER_VERSION_QCOM', '1000629000 is <code>VK_PIPELINE_CACHE_HEADER_VERSION_DATA_GRAPH_QCOM</code>. Anything else is not ours.'],
+  ['!= HEADER_SIZE)', 'The specification says this field must be exactly 28.'],
+  ['!= CACHE_TYPE_GENERIC', 'Only type 0 exists in revision 1 of the extension. A new type would need new code.']
+];
+
+NOTES['10_data_graph/dg_run.c'] = [
+  ['INSTANCE_FN(instance, vkGetPhysicalDeviceQueueFamilyDataGraphPropertiesARM)', 'The Vulkan loader does not export extension functions, so this macro (in <code>dg_common.h</code>) asks for a pointer by name.'],
+  ['VK_QUEUE_DATA_GRAPH_BIT_ARM)) continue;', 'Skip families that only do graphics, compute or copies.'],
+  ['ENGINE_TYPE_NEURAL_QCOM &&', 'The neural engine: on Snapdragon, the Hexagon NPU.'],
+  ['pairs[i].engine.isForeign &&', 'Foreign engines need external memory and semaphores. The rest of this program assumes that.'],
+  ['OPERATION_TYPE_NEURAL_MODEL_QCOM &&', 'We bring our own model. For one inside the driver, look for <code>BUILTIN_MODEL_QCOM</code>.'],
+  ['"Generic QNN") == 0', 'The name says which kind of model the engine accepts. <code>strcmp</code> returns 0 for “equal”, so the <code>== 0</code> matters. Check <code>operation.version</code> against Qualcomm’s documentation as well.'],
+  ['.initialDataSize = blob_size, .pInitialData = blob', 'The whole model goes in here. The driver copies it, so you can free your copy afterwards.'],
+  ['VK_CHECK(vkCreatePipelineCache', 'Success here does <b>not</b> mean the model fits this device. That is decided when the pipeline is created.'],
+  ['.binding = INPUT_BINDING', 'Binding numbers belong to the model. In the proposal’s example they come from <code>GraphData.json</code>.'],
+  ['no push constants allowed', 'Push constants are small values passed with a command. Data graph pipeline layouts must not have any.'],
+  ['.processingEngineCount = 1', 'Exactly one engine when it is a foreign Qualcomm engine. This same structure is reused for both pools later.'],
+  ['.pNext = &engine_info, .identifierSize', 'The chain starts here: the identifier says <b>which</b> model, then points to the engine, which says <b>where</b>.'],
+  ['VK_PIPELINE_CREATE_2_FAIL_ON_PIPELINE_COMPILE_REQUIRED_BIT', 'Required on this route: use the cached model or fail. It needs the <code>pipelineCreationCacheControl</code> feature.'],
+  ['if (pr == VK_PIPELINE_COMPILE_REQUIRED)', 'Expect this on some devices. It is positive, not negative like most Vulkan errors, so a test such as <code>r &lt; 0</code> misses it.'],
+  ['VK_CHECK(vkCreateDataGraphPipelineSessionARM', 'A session stores the in-between results of one run. Create one for each run that may overlap another.'],
+  ['VK_CHECK(vkGetDataGraphPipelineSessionBindPointRequirementsARM', 'Ask how many pieces of memory the session wants.'],
+  ['VkExportMemoryAllocateInfo export_info', 'Marks the memory as shareable, using a handle type the NPU accepts.'],
+  ['vkGetDataGraphPipelineSessionMemoryRequirementsARM(dev', 'How big each piece must be, and which memory types are allowed.'],
+  ['VK_CHECK(vkBindDataGraphPipelineSessionMemoryARM', 'Attach the memory. Every piece must be bound before the first dispatch.'],
+  ['.pNext = &engine_info, .queueFamilyIndex = family', 'The command pool must name the engine too. The specification requires it for a family with a foreign Qualcomm engine.'],
+  ['vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_DATA_GRAPH_ARM', 'Data graphs have their own bind point, next to graphics and compute.'],
+  ['vkCmdDispatchDataGraphARM(cmd, session, NULL)', 'Runs the whole network. Compare <code>clEnqueueNDRangeKernel</code>: there are no sizes, because the model fixes them.'],
+  ['VK_CHECK(vkQueueWaitIdle(queue))', 'Fine for a demo. In a real frame, signal an external semaphore that the GPU waits on, so the CPU never stops.']
+];

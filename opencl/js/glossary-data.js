@@ -80,5 +80,13 @@ window.GLOSSARY = {
   'image-object': { term: 'Image object', aliases: ['image2d_t', 'image objects'], def: 'A special memory object for 2D/3D images, read through samplers with hardware filtering and edge handling. An alternative to plain buffers.' },
   'grayscale': { term: 'Grayscale', aliases: [], def: 'An image with one brightness value per pixel instead of red, green and blue.' },
   'convolution': { term: 'Convolution', aliases: ['stencil', 'convolve'], def: 'Computing each output pixel as a weighted sum of the input pixels around it. Blur, sharpen and edge detection are all convolutions.' },
-  'gflops': { term: 'GFLOP/s', aliases: ['GFLOPS', 'FLOPS'], def: 'Billions of floating-point operations per second: a measure of arithmetic speed.' }
+  'gflops': { term: 'GFLOP/s', aliases: ['GFLOPS', 'FLOPS'], def: 'Billions of floating-point operations per second: a measure of arithmetic speed.' },
+  'npu': { term: 'NPU', aliases: ['NPUs', 'neural processing unit'], def: 'Neural processing unit: a processor built to run trained neural networks at low power. Qualcomm’s is called Hexagon.' },
+  'data-graph': { term: 'Data graph', aliases: ['data graphs'], def: 'A program described as operations (boxes) connected by the data that flows between them (arrows). Every neural network is one.' },
+  'tensor': { term: 'Tensor', aliases: ['tensors'], def: 'An array with any number of dimensions and a recorded shape, such as {1, 540, 960, 3} for one RGB picture.' },
+  'onnx': { term: 'ONNX', aliases: [], def: 'Open Neural Network Exchange: a common file format for trained neural networks.' },
+  'qnn': { term: 'QNN', aliases: [], def: 'Qualcomm’s software for converting, compiling and running neural networks on Snapdragon processors.' },
+  'quantize': { term: 'Quantize', aliases: ['quantization', 'quantized'], def: 'Store a network’s numbers in fewer bits, for example 8-bit integers instead of 32-bit floats. Smaller and faster, slightly less accurate.' },
+  'pipeline-cache': { term: 'Pipeline cache', aliases: ['pipeline caches'], def: 'A Vulkan object holding already-compiled pipeline data, which can be saved to a file and loaded again.' },
+  'semaphore': { term: 'Semaphore', aliases: ['semaphores'], def: 'In Vulkan, an object one queue signals and another waits on, so their work runs in the right order without the CPU.' }
 };

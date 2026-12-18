@@ -1,0 +1,357 @@
+<!--meta
+title: Deep dive: VK_QCOM_data_graph_model
+page: vkgraph
+out: modules/vulkan-data-graph.html
+anims: datagraph
+desc: Why Qualcomm added the Vulkan extension VK_QCOM_data_graph_model, what it is for, and how to run a neural network on the NPU with it, step by step.
+-->
+<p class="kicker">Deep dive</p>
+<h1>Running AI models from Vulkan: <code>VK_QCOM_data_graph_model</code></h1>
+<p class="lede">A phone has a chip made for neural networks, the NPU. This Vulkan extension lets a program hand a whole trained network to that chip, using the same API it already uses for the GPU. This page explains why it was added, what it’s for, and how every step works.</p>
+
+<section class="goals">
+<h2>You will learn</h2>
+<ul>
+<li>The problem the extension solves, and why it lives in Vulkan</li>
+<li>What data graphs, tensors, NPUs and QNN are, with no AI background needed</li>
+<li>How a model gets from an ONNX file to the NPU, including the 28-byte header</li>
+<li>The full sequence of API calls in C, compared with the OpenCL calls you know</li>
+<li>Where it works today, what can go wrong, and when not to use it</li>
+</ul>
+</section>
+
+<div class="callout note">
+<p class="callout-title">This page is about Vulkan, not OpenCL</p>
+<p>It’s an optional extra for after <a href="08-kernels.html">Module 8</a>. You don’t need to know Vulkan: new ideas are tied to their OpenCL equivalents as they come up.</p>
+</div>
+
+<h2 id="glance">The short version</h2>
+<p><code>VK_QCOM_data_graph_model</code> is a Vulkan extension from Qualcomm. It makes the <b>Hexagon NPU</b> in a Snapdragon chip appear as a Vulkan queue, and it lets you load a neural network that was compiled ahead of time and run it there with one dispatch command.</p>
+<div class="table-wrap"><table>
+<tr><th>Fact</th><th>Value</th></tr>
+<tr><td>Kind</td><td>Device extension, vendor-specific (Qualcomm), number 630</td></tr>
+<tr><td>Revision</td><td>1, dated 24 June 2025; first published in Vulkan 1.4.332</td></tr>
+<tr><td>Status</td><td>Public, but not ratified by Khronos</td></tr>
+<tr><td>Builds on</td><td><code>VK_ARM_data_graph</code> (required) and <code>VK_ARM_tensors</code></td></tr>
+<tr><td>Feature to switch on</td><td><code>dataGraphModel</code></td></tr>
+<tr><td>Written by</td><td>Four Qualcomm engineers and one from Arm, whose base extensions it uses</td></tr>
+</table></div>
+
+<h2 id="background">Three ideas you need first</h2>
+<h3>1. A neural network is a data graph</h3>
+<p>A trained network is a list of operations, such as convolutions and additions, plus millions of fixed numbers called <b>weights</b>. Each operation’s output feeds the next. Draw the operations as boxes and the data as arrows and you have a <b>data graph</b>.</p>
+<figure class="diagram">
+<svg viewBox="0 0 640 150" role="img" aria-label="A small data graph: input tensor, convolution, ReLU, add, upsample, output tensor, with a shortcut from the convolution to the add">
+<defs><marker id="dgm" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L8 4 L0 8 z" style="fill:var(--muted)"/></marker></defs>
+<g style="stroke:var(--muted);stroke-width:2;fill:none"><path d="M106 84 H126" marker-end="url(#dgm)"/><path d="M216 84 H236" marker-end="url(#dgm)"/><path d="M312 84 H332" marker-end="url(#dgm)"/><path d="M398 84 H418" marker-end="url(#dgm)"/><path d="M512 84 H532" marker-end="url(#dgm)"/><path d="M172 62 C180 18 350 18 365 58" marker-end="url(#dgm)"/></g>
+<g style="stroke-width:1.6"><rect x="8" y="62" width="98" height="44" rx="8" style="fill:var(--surface);stroke:var(--a-mem)"/><rect x="130" y="62" width="86" height="44" rx="8" style="fill:var(--surface);stroke:var(--violet)"/><rect x="240" y="62" width="72" height="44" rx="8" style="fill:var(--surface);stroke:var(--violet)"/><rect x="336" y="62" width="62" height="44" rx="8" style="fill:var(--surface);stroke:var(--violet)"/><rect x="422" y="62" width="90" height="44" rx="8" style="fill:var(--surface);stroke:var(--violet)"/><rect x="536" y="62" width="98" height="44" rx="8" style="fill:var(--surface);stroke:var(--a-mem)"/></g>
+<g text-anchor="middle" style="fill:var(--text);font-size:13px"><text x="57" y="89">Input tensor</text><text x="173" y="89">Convolve</text><text x="276" y="89">ReLU</text><text x="367" y="89">Add</text><text x="467" y="89">Upsample</text><text x="585" y="89">Output tensor</text></g>
+<text x="270" y="22" text-anchor="middle" style="fill:var(--muted);font-size:12px">a shortcut: one output used twice</text>
+<text x="320" y="136" text-anchor="middle" style="fill:var(--muted);font-size:12px">the purple boxes run in order, or at the same time where no arrow forces an order</text>
+</svg>
+<figcaption>A tiny data graph. Real networks have hundreds of operations, but the idea is the same.</figcaption>
+</figure>
+<p>You could write each box as an OpenCL kernel and run them one by one. But a chip that can see the <b>whole graph</b> can do better: merge neighbouring steps, and keep in-between results in fast on-chip memory instead of writing them out to RAM.</p>
+
+<h3>2. A tensor is an array with a shape</h3>
+<p>An RGB picture as a tensor has the shape <code>{1, 540, 960, 3}</code>: one picture, 540 rows, 960 columns, 3 colour values. This order is called <b>NHWC</b> (number, height, width, channels). It’s the array <code>img[540][960][3]</code> with its dimensions written down.</p>
+
+<h3>3. An NPU is a processor for exactly this</h3>
+<div class="table-wrap"><table>
+<tr><th></th><th>CPU</th><th>GPU</th><th>NPU</th></tr>
+<tr><td>Built for</td><td>Any code, one task quickly</td><td>The same small program on many items</td><td>Tensor operations, mostly on small integers</td></tr>
+<tr><td>You give it</td><td>Machine code</td><td>A kernel or shader</td><td>A whole compiled graph</td></tr>
+<tr><td>Good at</td><td>Decisions, operating system</td><td>Rendering, flexible parallel code</td><td>Running a trained network at low power</td></tr>
+<tr><td>Bad at</td><td>Huge parallel work</td><td>Branchy, serial code</td><td>Anything that isn’t such a graph</td></tr>
+</table></div>
+<p>On Snapdragon chips the GPU is called <b>Adreno</b> and the NPU is called <b>Hexagon</b>. <b>QNN</b> is Qualcomm’s own software for preparing and running networks on them.</p>
+
+<!--check--><div class="check" data-answer="0"><p class="check-q">Why can an NPU run a network better when it gets the whole graph at once?</p>
+<ul><li>It can merge steps and keep in-between results in on-chip memory</li><li>It can change the trained weights to suit itself</li><li>It avoids having to load the input</li></ul>
+<div class="why">Seeing the whole graph lets the compiler plan across operations. With one kernel per operation, every result goes out to memory and back.</div></div><!--/check-->
+
+<h2 id="why">Why it was added</h2>
+<p>Picture a game that renders small frames and uses a neural network to enlarge them. The GPU makes the picture, and the NPU is the best place for the network. Before this extension, those two chips were reached through two unrelated APIs. Step through what that means:</p>
+<div data-anim="dgwhy"></div>
+<p>Qualcomm’s proposal gives the reason in two steps:</p>
+<ol>
+<li><b>The need.</b> Image processing is a main use for these models, with the GPU doing the work before and after and the NPU or GPU running the model itself.</li>
+<li><b>The gap.</b> “The current workflow lacks standardization, making seamless and efficient interoperability between these engines challenging.”</li>
+</ol>
+<p>Its answer: Vulkan already has queues for different kinds of work, shared memory and semaphores between them. So rather than invent another AI API, it adds the NPU to the API that already drives the GPU.</p>
+
+<h3>Why wasn’t <code>VK_ARM_data_graph</code> enough?</h3>
+<p>Arm’s base extension had already added data graph pipelines to Vulkan. There, the application normally supplies the graph as <b>SPIR-V</b> and the driver compiles it on the device. Qualcomm needed three things the base didn’t have:</p>
+<div class="table-wrap"><table>
+<tr><th>What was missing</th><th>What this extension adds</th></tr>
+<tr><td>A way to name Qualcomm’s chips as the place to run</td><td>Two <b>engine types</b>: neural (the NPU) and compute (the GPU, reserved for future use)</td></tr>
+<tr><td>A way to load a model already compiled by QNN, with no SPIR-V at all</td><td>An operation type for <b>your own models</b>, and a new <b>pipeline cache header</b> to carry them</td></tr>
+<tr><td>A way to use models that ship inside the driver</td><td>An operation type and a structure for <b>built-in models</b></td></tr>
+</table></div>
+
+<h2 id="purpose">What it’s for</h2>
+<p>It suits work where a network sits <b>in the middle of a GPU pipeline</b>, frame after frame:</p>
+<ul>
+<li><b>Upscaling games</b>: render small, enlarge with a network. This is the example in the proposal and the workload in Qualcomm’s sample.</li>
+<li><b>Camera and video</b>: noise removal, sharpening, background blur.</li>
+<li><b>Any image network</b> whose input comes from the GPU or whose output goes back to it.</li>
+</ul>
+<p>And it is <b>not</b> for these:</p>
+<ul>
+<li><b>Training</b> networks. It only runs finished ones.</li>
+<li><b>Apps that don’t use Vulkan.</b> If your input is a file and your output is a label, a library such as ONNX Runtime, LiteRT or QNN itself is far less work.</li>
+<li><b>Code for every phone.</b> It only exists on some Qualcomm devices, so you always need a fallback.</li>
+</ul>
+
+<!--check--><div class="check" data-answer="0"><p class="check-q">Which job fits this extension best?</p>
+<ul><li>Enlarging each rendered frame with a network before it’s shown</li><li>Training an image classifier overnight</li><li>Sorting ten million numbers</li></ul>
+<div class="why">The frame starts and ends on the GPU, so avoiding copies and CPU waits matters. The extension can’t train models, and sorting isn’t a neural network.</div></div><!--/check-->
+
+<h2 id="stack">How the pieces fit together</h2>
+<p>Three extensions are stacked. Each one knows only about the layer below it.</p>
+<div class="table-wrap"><table>
+<tr><th>Layer</th><th>What it contributes</th><th>Names you’ll see</th></tr>
+<tr><td><code>VK_ARM_tensors</code></td><td>Tensor objects: multi-dimensional data in GPU memory</td><td><code>VkTensorARM</code>, <code>VkTensorViewARM</code>, <code>vkCmdCopyTensorARM</code></td></tr>
+<tr><td><code>VK_ARM_data_graph</code></td><td>The framework: queues, pipelines, sessions and the dispatch command. It defines no operations itself</td><td><code>VK_QUEUE_DATA_GRAPH_BIT_ARM</code>, <code>vkCreateDataGraphPipelinesARM</code>, <code>vkCmdDispatchDataGraphARM</code></td></tr>
+<tr><td><code>VK_QCOM_data_graph_model</code></td><td>Qualcomm’s engines, the compiled-model format, and built-in models</td><td>The names in the next table</td></tr>
+</table></div>
+<p>That’s why most function names end in <code>ARM</code> although you’re programming a Qualcomm chip. The extension adds <b>no new functions</b>, only these values and structures:</p>
+<div class="table-wrap"><table>
+<tr><th>New name (shortened)</th><th>What it means</th></tr>
+<tr><td><code>…ENGINE_TYPE_NEURAL_QCOM</code></td><td>Run on the neural engine, the Hexagon NPU</td></tr>
+<tr><td><code>…ENGINE_TYPE_COMPUTE_QCOM</code></td><td>Run on a compute engine, the Adreno GPU. The proposal marks it as reserved for future use</td></tr>
+<tr><td><code>…OPERATION_TYPE_NEURAL_MODEL_QCOM</code></td><td>The engine runs models <b>you</b> supply</td></tr>
+<tr><td><code>…OPERATION_TYPE_BUILTIN_MODEL_QCOM</code></td><td>The engine runs a model the <b>driver</b> supplies</td></tr>
+<tr><td><code>VkPipelineCacheHeaderVersionDataGraphQCOM</code></td><td>The 28-byte header on a compiled model</td></tr>
+<tr><td><code>VkDataGraphModelCacheTypeQCOM</code></td><td>The type of compiled model; only “generic binary” so far</td></tr>
+<tr><td><code>VkDataGraphPipelineBuiltinModelCreateInfoQCOM</code></td><td>Picks a built-in model when creating a pipeline</td></tr>
+<tr><td><code>VkPhysicalDeviceDataGraphModelFeaturesQCOM</code></td><td>Holds <code>dataGraphModel</code>, the on/off switch</td></tr>
+</table></div>
+
+<h2 id="journey">The journey of a model</h2>
+<p>The main idea is to do the slow work early. Compiling a network can take a long time, so it happens on your PC, and the phone only loads the result.</p>
+<div data-anim="dgjourney"></div>
+<p>The tools produce the files that the proposal’s example loads:</p>
+<div class="table-wrap"><table>
+<tr><th>File in the example</th><th>What it holds</th><th>Where it goes</th></tr>
+<tr><td><code>PipelineCache.bin</code></td><td>The header and the compiled model or models</td><td><code>vkCreatePipelineCache</code></td></tr>
+<tr><td><code>PipelineIdentifier.bin</code></td><td>A short key naming one model in the blob</td><td><code>VkDataGraphPipelineIdentifierCreateInfoARM</code></td></tr>
+<tr><td><code>GraphData.json</code></td><td>Input and output bindings for you to read</td><td>Your own code: bindings, shapes and formats</td></tr>
+</table></div>
+<div class="callout analogy">
+<p class="callout-title">In OpenCL terms</p>
+<p>You’ve met both routes. <code>clCreateProgramWithSource</code> compiles on the user’s device, like Arm’s SPIR-V route. <code>clCreateProgramWithBinary</code> loads something compiled earlier, like this one. The trade-off is the same too: binaries load fast but only fit the devices they were built for.</p>
+</div>
+
+<h2 id="header">Inside the 28-byte header</h2>
+<p>How does the driver tell a Qualcomm model from an ordinary pipeline cache? By the first bytes.</p>
+<div data-anim="dgheader"></div>
+<p>Your application should check this header before using the file. This small C program does it, and it runs on any computer because it needs no Vulkan at all. Click a line for an explanation:</p>
+<div data-code data-file="10_data_graph/cache_header.c" data-lines="21-42" data-notes="10_data_graph/cache_header.c"></div>
+<p>Run with no arguments, it checks four headers, three of them bad:</p>
+<div data-code data-file="10_data_graph/sample_output.txt" data-lang="text"></div>
+<div class="callout mistake">
+<p class="callout-title">Common mistake: casting the bytes to the struct</p>
+<p>The file is always little-endian and tightly packed, but your compiler and CPU don’t promise either. Read the fields byte by byte, as <code>get_u32</code> does.</p>
+</div>
+
+<!--check--><div class="check" data-answer="0"><p class="check-q">The header passes every check. What do you know for certain?</p>
+<ul><li>Only that it’s worth trying: pipeline creation can still reject it</li><li>The model will run on this phone</li><li>The model is correct and not corrupted</li></ul>
+<div class="why">Vulkan doesn’t define compatibility for these blobs. The driver gives the real answer when you create the pipeline.</div></div><!--/check-->
+
+<h2 id="steps">Step by step in C</h2>
+<p>Now the whole sequence. Watch the objects appear, then read the code for each part.</p>
+<div data-anim="dgpipe"></div>
+
+<h3>Find the engine</h3>
+<p>One engine can support several operations, so the query returns <b>pairs</b>. This function wants a neural engine that accepts your models, under the operation name “Generic QNN”:</p>
+<div data-code data-file="10_data_graph/dg_run.c" data-lines="47-76" data-notes="10_data_graph/dg_run.c"></div>
+<div class="callout mistake">
+<p class="callout-title">A slip in the official example</p>
+<p>The proposal’s sample tests <code>strncmp(name, "Generic QNN", …)</code> without <code>== 0</code>. <code>strncmp</code> returns 0 for a match, so that condition accepts every name <i>except</i> the right one. Don’t copy that line as it stands.</p>
+</div>
+
+<h3>Import the model and create the pipeline</h3>
+<div data-code data-file="10_data_graph/dg_run.c" data-lines="165-205" data-notes="10_data_graph/dg_run.c"></div>
+<p>Vulkan functions take a structure with a <code>pNext</code> pointer, and you pass extra options as a linked list of further structures. Here the list says <b>which model</b> (the identifier) and <b>where to run it</b> (the engine).</p>
+<p>The rules for this route, from the specification:</p>
+<ul>
+<li>The pipeline must come from exactly one source: a shader module, an identifier, a built-in model, or a single node.</li>
+<li>With an identifier or built-in model, the <code>FAIL_ON_PIPELINE_COMPILE_REQUIRED</code> flag is <b>required</b>. That flag needs the <code>pipelineCreationCacheControl</code> feature.</li>
+<li>It also means <code>resourceInfoCount</code> must be 0, because the model already describes its tensors.</li>
+<li>Name exactly <b>one</b> engine when it’s a foreign Qualcomm engine.</li>
+</ul>
+
+<h3>Give the session its memory</h3>
+<div data-code data-file="10_data_graph/dg_run.c" data-lines="207-242" data-notes="10_data_graph/dg_run.c"></div>
+
+<h3>Record and submit</h3>
+<div data-code data-file="10_data_graph/dg_run.c" data-lines="299-318" data-notes="10_data_graph/dg_run.c"></div>
+<p>If the queue family supports <b>only</b> data graphs, very few commands are allowed in this command buffer: binding a pipeline, binding descriptor sets or descriptor buffers, and the dispatch. No copies and no barriers.</p>
+
+<details class="full"><summary>The complete program: <code>dg_run.c</code></summary><div class="inner">
+<div data-code data-file="10_data_graph/dg_run.c" data-class="tall" data-notes="10_data_graph/dg_run.c"></div>
+<div data-code data-file="10_data_graph/dg_common.h" data-class="tall"></div>
+</div></details>
+<div class="callout note">
+<p class="callout-title">How this code was tested</p>
+<p>No Snapdragon device with this extension was available while writing this page. <code>cache_header.c</code> and <code>dg_probe.c</code> were run for real, the probe on a machine <i>without</i> the extension. <code>dg_run.c</code> was compiled without warnings against the Vulkan 1.4.371 headers and run against a small fake driver that checks the rules listed here. It hasn’t run on a real NPU, so expect to adjust it for your model and device.</p>
+</div>
+
+<!--check--><div class="check" data-answer="0"><p class="check-q">Which objects must name the NPU engine when you create them?</p>
+<ul><li>The pipeline, the descriptor pool and the command pool</li><li>Only the pipeline</li><li>The pipeline cache and the tensors</li></ul>
+<div class="why">All three take the same <code>VkDataGraphProcessingEngineCreateInfoARM</code>. Forgetting it on one of the pools is an easy mistake.</div></div><!--/check-->
+
+<h2 id="sharing">Sharing the work with the GPU</h2>
+<p>This is the part that makes the extension worthwhile. There are two things to share: pixels and timing.</p>
+<h3>Sharing pixels: image and tensor</h3>
+<p>The GPU draws into an <b>image</b>, and the model reads a <b>tensor</b>. Vulkan lets both use the same memory, which is called <b>aliasing</b>. You choose one of two routes:</p>
+<div class="table-wrap"><table>
+<tr><th></th><th>Direct (no copy)</th><th>With a tensor copy</th></tr>
+<tr><td>When</td><td>The model accepts the image’s memory layout</td><td>It doesn’t, or you aren’t sure</td></tr>
+<tr><td>How</td><td>One tensor that is external, aliased to the image and used by the model</td><td>An aliased tensor on the GPU side and a separate external one for the model</td></tr>
+<tr><td>Each frame</td><td>Nothing to move</td><td><code>vkCmdCopyTensorARM</code> before and after, on a GPU queue</td></tr>
+<tr><td>Usage flags</td><td><code>DATA_GRAPH</code> and <code>IMAGE_ALIASING</code> together</td><td><code>IMAGE_ALIASING</code> on one, <code>DATA_GRAPH</code> on the other</td></tr>
+</table></div>
+<p>Start with the copy: it’s simpler, and it works in more cases. Then try the direct route and measure. Optimally tiled images fit if the model’s engine supports that tiling. For linear images, compare the row padding from <code>vkGetImageSubresourceLayout</code> with what the model allows.</p>
+
+<h3>Sharing time: semaphores</h3>
+<div data-anim="dgframe"></div>
+<p>Inside one data-graph-only queue, two dispatches have no automatic order, and you can’t record a barrier. If dispatch B needs A’s result, put them in <b>separate submissions</b> joined by a semaphore.</p>
+<div class="callout analogy">
+<p class="callout-title">What “foreign” means</p>
+<p>The NPU is outside the Vulkan driver’s usual territory, so the engine is marked <code>isForeign</code>. Think of a customs desk: only goods with the right paperwork cross. The paperwork is <b>external</b> memory and <b>external</b> semaphores, of the types the engine lists in <code>foreignMemoryHandleTypes</code> and <code>foreignSemaphoreHandleTypes</code>.</p>
+</div>
+
+<h2 id="builtin">Built-in models: no file needed</h2>
+<p>A driver can also ship its own models, for example an upscaler tuned by the chip maker. Then there’s no blob, no identifier and no offline tool. You pick one from the same list of pairs and pass it back unchanged:</p>
+<pre data-code data-lang="c" data-title="choosing a built-in model (fragment)">
+/* pairs[i].operation.operationType is ..._BUILTIN_MODEL_QCOM */
+VkDataGraphPipelineBuiltinModelCreateInfoQCOM builtin = {
+    .sType = VK_STRUCTURE_TYPE_DATA_GRAPH_PIPELINE_BUILTIN_MODEL_CREATE_INFO_QCOM,
+    .pNext = &engine_info,
+    .pOperation = &pairs[i].operation          /* must match the query exactly */
+};
+pipeline_info.pNext = &builtin;                /* instead of the identifier */
+</pre>
+<div class="table-wrap"><table>
+<tr><th></th><th>Your own model</th><th>Built-in model</th></tr>
+<tr><td>Who makes it</td><td>You, with QNN’s tools</td><td>The driver’s authors</td></tr>
+<tr><td>Files to ship</td><td>Cache blob and identifier</td><td>None</td></tr>
+<tr><td>Pipeline cache</td><td>Required</td><td>Ignored</td></tr>
+<tr><td>Options</td><td>Fixed when you compile</td><td>Some take arguments, through <code>VkDataGraphPipelineCompilerControlCreateInfoARM</code></td></tr>
+<tr><td>Which ones exist</td><td>Whatever you build</td><td>Depends on the device. The specification lists none, so check the names you get</td></tr>
+</table></div>
+<p>It’s close to OpenCL’s <code>clCreateProgramWithBuiltInKernels</code>, which runs fixed kernels that a device advertises.</p>
+
+<h2 id="opencl">Compared with the OpenCL you know</h2>
+<div class="table-wrap"><table>
+<tr><th>Job</th><th>OpenCL</th><th>Vulkan with this extension</th></tr>
+<tr><td>Pick the hardware</td><td><code>clGetDeviceIDs</code></td><td>Queue family, engine and operation</td></tr>
+<tr><td>Load compiled code</td><td><code>clCreateProgramWithBinary</code></td><td><code>vkCreatePipelineCache</code> with a model blob</td></tr>
+<tr><td>Get something runnable</td><td><code>clCreateKernel</code></td><td><code>vkCreateDataGraphPipelinesARM</code></td></tr>
+<tr><td>Data</td><td>Buffer (<code>cl_mem</code>)</td><td>Tensor and tensor view</td></tr>
+<tr><td>Connect data</td><td><code>clSetKernelArg</code></td><td>Descriptor set</td></tr>
+<tr><td>Scratch memory</td><td><code>__local</code> and <code>__private</code></td><td>Session memory, which you allocate</td></tr>
+<tr><td>Run</td><td><code>clEnqueueNDRangeKernel</code> with sizes</td><td><code>vkCmdDispatchDataGraphARM</code>, no sizes</td></tr>
+<tr><td>Order the work</td><td>Events</td><td>Semaphores</td></tr>
+<tr><td>It doesn’t fit the device</td><td><code>CL_INVALID_BINARY</code></td><td><code>VK_PIPELINE_COMPILE_REQUIRED</code></td></tr>
+</table></div>
+<p>The deepest difference is <b>what you control</b>. In OpenCL you write the kernel and choose the NDRange. Here you supply a finished graph, and the tools and driver decide everything inside it.</p>
+
+<h2 id="support">Where it works, and trying it yourself</h2>
+<p>You need a recent Snapdragon device whose driver lists the extension. The public <a href="https://vulkan.gpuinfo.org/listdevicescoverage.php?extension=VK_QCOM_data_graph_model" rel="noopener">Vulkan hardware database</a> got its first report of it on 4 January 2026, so it’s still rare. <b>Ask the device; never assume.</b></p>
+<p>The probe program prints what a machine offers:</p>
+<pre data-code data-lang="text" data-title="terminal">
+cd examples
+make datagraph VULKAN_INCLUDE=/path/to/Vulkan-Headers/include
+./10_data_graph/dg_probe
+</pre>
+<p>On an ordinary Linux machine with a software Vulkan driver it gives the answer most machines will give:</p>
+<pre data-code data-lang="text" data-title="output (real run, no Qualcomm hardware)">
+1 Vulkan device(s)
+
+llvmpipe (LLVM 20.1.2, 128 bits) (Vulkan 1.4.318)
+  VK_ARM_tensors           no
+  VK_ARM_data_graph        no
+  VK_QCOM_data_graph_model no
+  -> no data graph queues here: use a compute shader or OpenCL instead
+</pre>
+<p>For real hardware, start from Qualcomm’s <a href="https://github.com/SnapdragonGameStudios/adreno-gpu-vulkan-code-sample-framework/tree/main/samples/graph_pipelines" rel="noopener">graph_pipelines sample</a>. You have to supply the compiled model yourself. If the cache is missing or invalid, the sample keeps rendering with upscaling switched off and shows a warning, which is a good pattern to copy.</p>
+
+<h3>What can go wrong</h3>
+<div class="table-wrap"><table>
+<tr><th>Symptom</th><th>Likely cause</th><th>What to do</th></tr>
+<tr><td>The extension isn’t listed</td><td>Other vendor, older chip or older driver</td><td>Use your fallback</td></tr>
+<tr><td>The extension function pointers are <code>NULL</code></td><td>The loader doesn’t export extension functions, or the extension wasn’t enabled</td><td>Use <code>vkGetDeviceProcAddr</code>, after enabling it on the device</td></tr>
+<tr><td><code>VK_PIPELINE_COMPILE_REQUIRED</code></td><td>Blob built for another chip or tool version, or the wrong identifier</td><td>Rebuild the model for this target; fall back meanwhile</td></tr>
+<tr><td>Validation error on a pool</td><td>The engine structure wasn’t chained to the descriptor or command pool</td><td>Use the same <code>engine_info</code> for all three</td></tr>
+<tr><td>Garbage in the output</td><td>Wrong shape, channel order or number format, or a missing semaphore</td><td>Compare with the model’s data sheet, then check the order of submissions</td></tr>
+<tr><td>Slower than a shader</td><td>Extra tensor copies, or a model too small to be worth the trip</td><td>Try the direct route and measure again</td></tr>
+</table></div>
+
+<section class="recap">
+<h2 id="key-ideas">Key ideas</h2>
+<ul>
+<li>It was added because the GPU and the NPU were reached through separate APIs, which made sharing a frame between them slow and vendor-specific.</li>
+<li>Its purpose is to run a <b>finished</b> neural network inside a Vulkan pipeline, mainly for image work.</li>
+<li>It builds on Arm’s tensor and data graph extensions, and adds Qualcomm’s engines, a compiled-model header and built-in models.</li>
+<li>The model is compiled on your PC with QNN tools and loaded as a <b>pipeline cache</b> with a 28-byte header.</li>
+<li>The NPU is a <b>foreign</b> engine: use external memory and external semaphores, and name the engine on the pipeline and on both pools.</li>
+<li><code>VK_PIPELINE_COMPILE_REQUIRED</code> means the model doesn’t fit this device, so always have a fallback.</li>
+</ul>
+</section>
+
+<section class="practice">
+<h2 id="practice">Practice</h2>
+<p class="practice-intro">Work each one out on paper or in your editor before opening the answer. Tick it off when you’ve got it.</p>
+<div class="exercise" data-ex="vkgraph-1">
+<p class="ex-head"><span class="ex-kind">Calculate</span> <span class="ex-title">How big are the tensors?</span></p>
+<p>The upscaler takes <code>{1, 540, 960, 3}</code> and produces <code>{1, 1080, 1920, 3}</code>, with one byte per value. How many bytes is each tensor? If both are copied once per frame at 60 fps, how much data is that per second?</p>
+<details class="ex-hint"><summary>Hint</summary><div>Multiply the dimensions together.</div></details>
+<details class="ex-answer"><summary>Show the answer</summary><div><p>Input: 540 × 960 × 3 = <b>1,555,200</b> bytes. Output: 1080 × 1920 × 3 = <b>6,220,800</b> bytes, four times as much. Together 7,776,000 bytes per frame, or about <b>467 MB/s</b> at 60 fps. That’s the traffic the direct route avoids. (A driver may add padding, so ask it for the real size.)</p></div></details>
+</div>
+<div class="exercise" data-ex="vkgraph-2">
+<p class="ex-head"><span class="ex-kind">Debug</span> <span class="ex-title">Read the header</span></p>
+<p>A model file starts with these bytes. What’s wrong with it?</p>
+<pre class="ex-code">20 00 00 00  01 00 00 00  ...</pre>
+<details class="ex-hint"><summary>Hint</summary><div>Little-endian, so the first number is hexadecimal 20.</div></details>
+<details class="ex-answer"><summary>Show the answer</summary><div><p>headerSize is 0x20 = 32 and headerVersion is 1. That’s an <b>ordinary</b> pipeline cache, probably one saved with <code>vkGetPipelineCacheData</code>, not a data graph model. A model starts <code>1C 00 00 00</code>, followed by 1000629000.</p></div></details>
+</div>
+<div class="exercise" data-ex="vkgraph-3">
+<p class="ex-head"><span class="ex-kind">Design</span> <span class="ex-title">Plan the fallback</span></p>
+<p>Your game must run on every Android phone. List the checks to make, in order, before you use the NPU upscaler, and say what happens when one fails.</p>
+<details class="ex-hint"><summary>Hint</summary><div>Go from the cheapest check to the most expensive.</div></details>
+<details class="ex-answer"><summary>Show the answer</summary><div><p>(1) The extension is listed. (2) The <code>dataGraphModel</code> feature is on. (3) A queue family pairs the neural engine with “Generic QNN”. (4) The file’s header is valid. (5) The pipeline is created without <code>VK_PIPELINE_COMPILE_REQUIRED</code>. If any check fails, use a shader upscaler. Decide once while loading, not in the middle of a frame.</p></div></details>
+</div>
+</section>
+
+<div class="quiz" data-quiz="vkgraph">
+<h2>Quiz</h2>
+<div class="q" data-answer="1"><p class="q-text">1. What problem was this extension added to solve?</p>
+<ul><li>GPUs couldn’t run neural networks at all</li><li>There was no standard, efficient way for the GPU and NPU to work together on the same data</li><li>ONNX files were too large for phones</li></ul>
+<div class="why">GPUs run networks fine. The gap was in moving work between engines, which needed separate APIs and custom sharing code.</div></div>
+<div class="q" data-answer="2"><p class="q-text">2. Where is the network compiled for the NPU?</p>
+<ul><li>In the driver, from SPIR-V, on first launch</li><li>On the GPU, with a compute shader</li><li>Offline, with Qualcomm’s QNN tools, before the app ships</li></ul>
+<div class="why">The phone only loads the finished binary. Compiling SPIR-V in the driver is the route <code>VK_ARM_data_graph</code> offers by itself.</div></div>
+<div class="q" data-answer="0"><p class="q-text">3. How does the compiled model enter Vulkan?</p>
+<ul><li>As the initial data of a pipeline cache</li><li>As a shader module</li><li>As a storage buffer</li></ul>
+<div class="why">Pipeline caches already carried compiled pipeline data, so the extension only had to define a new header.</div></div>
+<div class="q" data-answer="1"><p class="q-text">4. Why does a tensor for the NPU need external memory?</p>
+<ul><li>Tensors are too large for device memory</li><li>The NPU is a foreign engine, which only accepts memory made to be shared</li><li>External memory is always faster</li></ul>
+<div class="why">Query <code>foreignMemoryHandleTypes</code> for the kinds it accepts, and create the tensor and its memory with one of them.</div></div>
+<div class="q" data-answer="2"><p class="q-text">5. Pipeline creation returns <code>VK_PIPELINE_COMPILE_REQUIRED</code>. What should the app do?</p>
+<ul><li>Wait and try again until it succeeds</li><li>Remove the flag so the driver can compile the model</li><li>Use its fallback, and rebuild the model for this device later</li></ul>
+<div class="why">The driver has no source to compile from, and the flag is mandatory here. The blob simply doesn’t fit this device.</div></div>
+</div>
+
+<h2 id="sources">Sources</h2>
+<p>Everything above comes from these documents, read in December 2026. Vendor extensions change, so check them before you build on this.</p>
+<ul>
+<li><a href="https://docs.vulkan.org/features/latest/features/proposals/VK_QCOM_data_graph_model.html" rel="noopener">Official proposal</a>: the reasons and a longer C++ example</li>
+<li><a href="https://docs.vulkan.org/refpages/latest/refpages/source/VK_QCOM_data_graph_model.html" rel="noopener">Extension reference page</a>: every name it adds</li>
+<li><a href="https://docs.vulkan.org/refpages/latest/refpages/source/VkPipelineCacheHeaderVersionDataGraphQCOM.html" rel="noopener">The cache header</a> and <a href="https://docs.vulkan.org/refpages/latest/refpages/source/VkDataGraphPipelineCreateInfoARM.html" rel="noopener">pipeline creation rules</a></li>
+<li><a href="https://docs.vulkan.org/refpages/latest/refpages/source/VK_ARM_data_graph.html" rel="noopener"><code>VK_ARM_data_graph</code></a> and <a href="https://docs.vulkan.org/refpages/latest/refpages/source/VK_ARM_tensors.html" rel="noopener"><code>VK_ARM_tensors</code></a></li>
+<li><a href="https://github.com/SnapdragonGameStudios/adreno-gpu-vulkan-code-sample-framework/tree/main/samples/graph_pipelines" rel="noopener">Qualcomm’s graph_pipelines sample</a></li>
+</ul>
+<p>Back to <a href="14-next.html">Module 14: where to go next</a>.</p>
