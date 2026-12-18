@@ -62,6 +62,13 @@ endforeach()
 # the other two need Vulkan headers 1.4.332 or newer:
 #   cmake -B build -DBUILD_DATA_GRAPH=ON [-DVulkan_INCLUDE_DIR=/path/to/include]
 add_executable(cache_header 10_data_graph/cache_header.c)
+
+# Plain C. Run it from 12_model/, after running upscale in 11_upscale/.
+add_executable(quantize 12_model/quantize.c)
+if(UNIX)
+    target_link_libraries(quantize PRIVATE m)
+endif()
+
 option(BUILD_DATA_GRAPH "Build dg_probe and dg_run (needs new Vulkan headers)" OFF)
 if(BUILD_DATA_GRAPH)
     find_package(Vulkan REQUIRED)

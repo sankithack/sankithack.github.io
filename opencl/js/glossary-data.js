@@ -88,5 +88,8 @@ window.GLOSSARY = {
   'qnn': { term: 'QNN', aliases: [], def: 'Qualcomm’s software for converting, compiling and running neural networks on Snapdragon processors.' },
   'quantize': { term: 'Quantize', aliases: ['quantization', 'quantized'], def: 'Store a network’s numbers in fewer bits, for example 8-bit integers instead of 32-bit floats. Smaller and faster, slightly less accurate.' },
   'pipeline-cache': { term: 'Pipeline cache', aliases: ['pipeline caches'], def: 'A Vulkan object holding already-compiled pipeline data, which can be saved to a file and loaded again.' },
-  'semaphore': { term: 'Semaphore', aliases: ['semaphores'], def: 'In Vulkan, an object one queue signals and another waits on, so their work runs in the right order without the CPU.' }
+  'semaphore': { term: 'Semaphore', aliases: ['semaphores'], def: 'In Vulkan, an object one queue signals and another waits on, so their work runs in the right order without the CPU.' },
+  'calibration': { term: 'Calibration', aliases: ['calibration frames'], def: 'Running a few typical inputs through a network to learn the range of each tensor, so a quantizer can choose good scales.' },
+  'convolution': { term: 'Convolution', aliases: ['convolutions'], def: 'A layer that slides a small grid of weights over an image. Each output is the weighted sum of the pixels under the grid.' },
+  'context-binary': { term: 'Context binary', aliases: ['context binaries'], def: 'A file made by Qualcomm’s tools that holds a network compiled for particular NPUs, ready to load without compiling again.' }
 };

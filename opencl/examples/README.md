@@ -17,6 +17,7 @@ the real output from a run on PoCL (a CPU OpenCL implementation).
 | `08_perf`       | Coalesced vs strided access, branch divergence, work-group sizes | 12 |
 | `09_modern`     | OpenCL 3.0/3.1: query versions and features, pick `-cl-std`, sub-groups, shuffles, int8 `dot()`, with 1.2 fallbacks | 13 |
 | `11_upscale`    | Enlarge a frame with nearest, bilinear and bicubic, and measure the quality | Deep dive |
+| `12_model`      | Build a tiny ONNX upscaler (Python), and see what 8-bit and 4-bit weights do to it (plain C) | Deep dive |
 
 `common/clu.h` is a small helper header (error names, `CHECK()`, device
 selection, build-log printing). `01_vector_add` does not use it, so you
@@ -140,6 +141,21 @@ adb shell /data/local/tmp/dg_probe
 
 `dg_probe` and `dg_run` need Vulkan headers 1.4.332 or newer
 (https://github.com/KhronosGroup/Vulkan-Headers) and a Vulkan loader.
+
+## Building a model (`12_model`)
+
+Run `upscale` first, because both programs use its pictures:
+
+```sh
+(cd 11_upscale && ./upscale)
+cd 12_model
+./quantize                                       # plain C, no setup
+python3 -m pip install numpy onnx onnxruntime    # only for make_model.py
+python3 make_model.py
+```
+
+`make_model.py` writes `upscaler.onnx` (a copy is included), calibration frames
+and `input_list.txt`. The deep dive shows how to feed those to Qualcomm's tools.
 
 ## Troubleshooting
 

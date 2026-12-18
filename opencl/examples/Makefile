@@ -35,13 +35,18 @@ PROGRAMS = 00_devices/devices \
            07_errors/errors \
            08_perf/perf \
            09_modern/modern \
-           11_upscale/upscale
+           11_upscale/upscale \
+           12_model/quantize
 
 all: $(PROGRAMS)
 
 # Each program is built from the .c file of the same name; all include clu.h.
 %: %.c common/clu.h
 	$(CC) $(CFLAGS) $< -o $@ $(LDLIBS)
+
+# Plain C, no OpenCL. It reads the pictures that 11_upscale writes.
+12_model/quantize: 12_model/quantize.c
+	$(CC) $(CFLAGS) $< -o $@ -lm
 
 # Run each program from inside its own folder so it finds its .cl file.
 run: all
@@ -73,6 +78,7 @@ android:
 
 clean:
 	rm -f $(PROGRAMS) $(DATAGRAPH) 05_image/*.ppm 05_image/*.pgm 11_upscale/*.ppm
+	rm -f 12_model/calib_*.raw 12_model/input_list.txt
 	rm -rf 10_data_graph/android
 
 .PHONY: all run datagraph android clean

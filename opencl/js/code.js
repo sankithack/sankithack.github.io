@@ -67,9 +67,19 @@
     return out;
   }
 
+  function tokPy(src) {
+    var out = [], m;
+    var re = /("""[\s\S]*?""")|(#[^\n]*)|("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')|\b(def|return|for|in|if|not|import|from|as|with|raise|and|or)\b|\b(\d[\d.]*)\b|([A-Za-z_]\w*)(?=\()|([A-Za-z_]\w*|[\s\S])/g;
+    while ((m = re.exec(src))) {
+      var k = m[1] || m[2] ? 'com' : m[3] ? 'str' : m[4] ? 'kw' : m[5] ? 'num' : m[6] ? 'fn' : '';
+      out.push([k, m[0]]);
+    }
+    return out;
+  }
+
   /* Returns an array of HTML strings, one per line. */
   function highlightLines(src, lang) {
-    var toks = (lang === 'text') ? [['', src]] :
+    var toks = (lang === 'text') ? [['', src]] : lang === 'py' ? tokPy(src) :
       (lang === 'sh' || lang === 'make' || lang === 'cmake' || lang === 'bat') ? tokHash(src, lang) : tokC(src);
     var lines = [''];
     toks.forEach(function (t) {
@@ -88,9 +98,10 @@
     if (/Makefile$/.test(file)) return 'make';
     if (/CMakeLists\.txt$/.test(file)) return 'cmake';
     if (/\.sh$/.test(file)) return 'sh';
+    if (/\.py$/.test(file)) return 'py';
     return 'text';
   }
-  var LANG_LABEL = { c: 'C (host)', cl: 'OpenCL C (kernel)', sh: 'shell', make: 'Makefile', cmake: 'CMake', bat: 'Windows cmd', text: 'output' };
+  var LANG_LABEL = { c: 'C (host)', cl: 'OpenCL C (kernel)', sh: 'shell', py: 'Python', make: 'Makefile', cmake: 'CMake', bat: 'Windows cmd', text: 'output' };
 
   function parseRanges(spec) {
     var res = {};

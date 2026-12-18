@@ -2,7 +2,7 @@
 title: Deep dive: VK_QCOM_data_graph_model
 page: vkgraph
 out: modules/vulkan-data-graph.html
-anims: datagraph
+anims: datagraph modelbuild
 desc: Why Qualcomm added the Vulkan extension VK_QCOM_data_graph_model, what it is for, and how to run a neural network on the NPU with it, step by step.
 -->
 <p class="kicker">Deep dive</p>
@@ -17,6 +17,7 @@ desc: Why Qualcomm added the Vulkan extension VK_QCOM_data_graph_model, what it 
 <li>How a model gets from an ONNX file to the NPU, including the 28-byte header</li>
 <li>The full sequence of API calls in C, compared with the OpenCL calls you know</li>
 <li>How to write a fallback upscaler in OpenCL that runs anywhere</li>
+<li>How to build a small model yourself, and what 8-bit weights do to it</li>
 <li>Where it works today, what can go wrong, and when not to use it</li>
 </ul>
 </section>
@@ -301,6 +302,82 @@ cd 11_upscale && ./upscale
 <ul><li>Some weights are negative, so a sum can fall below 0 or go above 255</li><li>Because floats can’t be converted to bytes without it</li><li>To make the kernel run faster</li></ul>
 <div class="why">Without clamping, a value such as 260 doesn’t fit in a byte, and you’d see wrong-coloured dots along bright edges.</div></div><!--/check-->
 
+<h2 id="build">Build a model yourself</h2>
+<p>So far the model was a file somebody gave you. Now make one: a tiny network that enlarges a picture two times. Its weights come from the bicubic formula above, not from training, so you know the right answer in advance. That’s a good way to test a new toolchain. If the picture is wrong, the tools or the settings are to blame, not the model.</p>
+
+<h3>The network</h3>
+<p>It has four nodes: <code>Pad</code>, <code>Conv</code>, <code>DepthToSpace</code> and <code>Clip</code>. Many real upscalers end with the same last steps, after many more layers.</p>
+<div data-anim="dgconv"></div>
+<p>This Python script writes the ONNX file, runs it, and compares the picture with the one from OpenCL. Click a line for an explanation.</p>
+<div data-code data-file="12_model/make_model.py" data-class="tall" data-notes="12_model/make_model.py"></div>
+<pre data-code data-lang="sh" data-title="terminal">
+cd examples && make
+(cd 11_upscale && ./upscale)
+cd 12_model
+python3 -m pip install numpy onnx onnxruntime
+python3 make_model.py
+</pre>
+<pre data-code data-lang="text" data-title="output (real run)">
+upscaler.onnx: 4 nodes, 900 weights, 4022 bytes
+input_list.txt: 4 calibration frames
+input (1, 3, 540, 960) -> output (1, 3, 1080, 1920)
+Largest difference from the OpenCL bicubic.ppm: 1 of 255 -> PASSED
+</pre>
+<p>No Python? <a href="../examples/12_model/upscaler.onnx" download>Download upscaler.onnx</a> (4 KB).</p>
+
+<h3>Quantize: from floats to small integers</h3>
+<p>The NPU is at its best with 8-bit integers. To <b>quantize</b> is to store each weight as a whole number of equal steps:</p>
+<div data-anim="dgquant"></div>
+<p>You can see the effect without any Qualcomm tools. This plain C program runs the same network with float, 8-bit and 4-bit weights:</p>
+<div data-code data-file="12_model/quantize.c" data-class="tall" data-notes="12_model/quantize.c"></div>
+<div data-code data-file="12_model/sample_output.txt" data-lang="text"></div>
+<p>Eight bits are enough here. Deep networks usually lose a little more, because small errors add up from layer to layer. So measure your own model before and after.</p>
+
+<h3>The tools, one by one</h3>
+<div data-anim="dgtools"></div>
+<p>The tools are in Qualcomm’s free <b>QAIRT SDK</b>, which contains QNN. Use a Linux PC with an x86-64 processor, and follow the <a href="https://docs.qualcomm.com/doc/80-63442-10/topic/general_setup.html" rel="noopener">setup page</a> until <code>QNN_SDK_ROOT</code> is set and the tools are on your <code>PATH</code>.</p>
+<p><b>1. Convert.</b> Say what order the data is in, and what order you want. <code>dg_run</code> uses height, width, channels, so ask for that on both sides:</p>
+<pre data-code data-lang="sh" data-title="terminal (QAIRT SDK)">
+qairt-converter --input_network upscaler.onnx \
+    --source_model_input_layout input NCHW --desired_input_layout input NHWC \
+    --source_model_output_layout output NCHW --desired_output_layout output NHWC \
+    --output_path upscaler.dlc
+</pre>
+<p><b>2. Quantize</b> with the calibration frames. Weights and values between layers both become 8-bit unless you ask for something else:</p>
+<pre data-code data-lang="sh" data-title="terminal (QAIRT SDK)">
+qairt-quantizer --input_dlc upscaler.dlc \
+    --input_list input_list.txt \
+    --output_dlc upscaler_int8.dlc
+</pre>
+<p><b>3. Test on the PC</b> before going further. This runs the network on the processor and writes the result as raw floats into <code>output/</code>:</p>
+<pre data-code data-lang="sh" data-title="terminal (QAIRT SDK)">
+qnn-net-run --backend $QNN_SDK_ROOT/lib/x86_64-linux-clang/libQnnCpu.so \
+    --model $QNN_SDK_ROOT/lib/x86_64-linux-clang/libQnnModelDlc.so \
+    --dlc_path upscaler.dlc --input_list input_list.txt
+</pre>
+<p><b>4. Compile for the NPU.</b> HTP is Qualcomm’s name for the part of the Hexagon chip that runs networks. Put your phone’s chip after <code>--htp_socs</code>. <code>sm8650</code> (Snapdragon 8 Gen 3) is only an example:</p>
+<pre data-code data-lang="sh" data-title="terminal (QAIRT SDK)">
+qnn-context-binary-generator \
+    --backend $QNN_SDK_ROOT/lib/x86_64-linux-clang/libQnnHtp.so \
+    --model $QNN_SDK_ROOT/lib/x86_64-linux-clang/libQnnModelDlc.so \
+    --dlc_path upscaler_int8.dlc --htp_socs sm8650 \
+    --output_dir build --binary_file upscaler
+</pre>
+<p><b>5. Pack for Vulkan.</b> The result still has to become <code>PipelineCache.bin</code> and <code>PipelineIdentifier.bin</code>.</p>
+<div class="callout mistake">
+<p class="callout-title">The missing step</p>
+<p>We found no public command for step 5 (December 2026). Vulkan’s proposal says “see offline documentation”, and Qualcomm’s sample asks for “a compatible model compiler”. Ask Qualcomm’s developer support for it. Don’t just put a 28-byte header in front of the context binary yourself: nothing public says that the rest of the file has the same format.</p>
+</div>
+<div class="callout note">
+<p class="callout-title">How this was tested</p>
+<p><code>make_model.py</code> and <code>quantize.c</code> were run for real, and the output above is theirs. The QAIRT commands were <b>not</b> run. Their options come from Qualcomm’s <a href="https://docs.qualcomm.com/doc/80-63442-10/topic/general_tools.html" rel="noopener">tools reference</a>, so check them against your SDK version.</p>
+</div>
+<p>Only want good upscaling, not your own model? Qualcomm’s <a href="https://github.com/SnapdragonGameStudios/adreno-neural-fusion" rel="noopener">Adreno Neural Fusion</a> is a ready-made one. Its guide says that it runs on the NPU through data graph pipelines on some devices, and on the GPU on others.</p>
+
+<!--check--><div class="check" data-answer="1"><p class="check-q">Why does the quantizer need calibration frames?</p>
+<ul><li>To train the network a little more</li><li>To learn the range of the values between layers, so it can choose their scales</li><li>To test whether the NPU is fast enough</li></ul>
+<div class="why">The weights are in the file, so their range is known. The values between layers depend on the picture, so the tool has to run a few typical ones.</div></div><!--/check-->
+
 <h2 id="support">Where it works, and trying it yourself</h2>
 <p>You need a recent Snapdragon device whose driver lists the extension. The public <a href="https://vulkan.gpuinfo.org/listdevicescoverage.php?extension=VK_QCOM_data_graph_model" rel="noopener">Vulkan hardware database</a> got its first report of it on 4 January 2026, so it’s still rare. <b>Ask the device; never assume.</b></p>
 <p>The probe program prints what a machine offers:</p>
@@ -321,19 +398,21 @@ llvmpipe (LLVM 20.1.2, 128 bits) (Vulkan 1.4.318)
 </pre>
 <h3>On an Android phone</h3>
 <p>You need a phone with USB debugging on, the Android NDK (Google’s C compiler for Android), and <code>adb</code>. No app is needed: the program runs from the phone’s command line.</p>
+<div data-anim="dgphone"></div>
+<p>The commands in full. First build, and ask the phone what it has:</p>
 <pre data-code data-lang="text" data-title="terminal (on your PC)">
 make android NDK=/path/to/ndk VULKAN_INCLUDE=/path/to/Vulkan-Headers/include
 adb push 10_data_graph/android/dg_probe /data/local/tmp/
 adb shell chmod +x /data/local/tmp/dg_probe
 adb shell /data/local/tmp/dg_probe
 </pre>
-<p>If it lists an engine called <b>neural (NPU)</b> running <b>your model “Generic QNN”</b>, the phone can do it. Next, build a model with Qualcomm’s tools, push its two files along with <code>dg_run</code> and the <code>small.ppm</code> that <code>upscale</code> wrote, and run:</p>
+<p>If it lists an engine called <b>neural (NPU)</b> running <b>your model “Generic QNN”</b>, the phone can do it. Next, <a href="#build">build a model</a>, push its two files along with <code>dg_run</code> and the <code>small.ppm</code> that <code>upscale</code> wrote, and run:</p>
 <pre data-code data-lang="text" data-title="terminal">
 adb push 10_data_graph/android/dg_run PipelineCache.bin PipelineIdentifier.bin 11_upscale/small.ppm /data/local/tmp/
 adb shell "cd /data/local/tmp && chmod +x dg_run && ./dg_run PipelineCache.bin PipelineIdentifier.bin small.ppm big.ppm"
 adb pull /data/local/tmp/big.ppm
 </pre>
-<p>Now compare <code>big.ppm</code> with <code>bicubic.ppm</code>. That tells you whether the network is worth it.</p>
+<p>Now compare <code>big.ppm</code> with <code>bicubic.ppm</code>. With the example model they should look the same. With a trained one, this tells you whether the network is worth it.</p>
 
 <h3>Qualcomm’s sample</h3>
 <p>For real hardware, also look at Qualcomm’s <a href="https://github.com/SnapdragonGameStudios/adreno-gpu-vulkan-code-sample-framework/tree/main/samples/graph_pipelines" rel="noopener">graph_pipelines sample</a>. You have to supply the compiled model yourself. If the cache is missing or invalid, the sample keeps rendering with upscaling switched off and shows a warning, which is a good pattern to copy.</p>
@@ -357,6 +436,7 @@ adb pull /data/local/tmp/big.ppm
 <li>It builds on Arm’s tensor and data graph extensions, and adds Qualcomm’s engines, a compiled-model header and built-in models.</li>
 <li>The model is compiled on your PC with QNN tools and loaded as a <b>pipeline cache</b> with a 28-byte header.</li>
 <li>The NPU is a <b>foreign</b> engine: use external memory and external semaphores, and name the engine on the pipeline and on both pools.</li>
+<li>A model is converted, quantized with calibration frames, and compiled for one chip. Eight-bit weights take a quarter of the space and often lose very little.</li>
 <li><code>VK_PIPELINE_COMPILE_REQUIRED</code> means the model doesn’t fit this device, so always have a fallback.</li>
 </ul>
 </section>
@@ -382,6 +462,12 @@ adb pull /data/local/tmp/big.ppm
 <p>Your game must run on every Android phone. List the checks to make, in order, before you use the NPU upscaler, and say what happens when one fails.</p>
 <details class="ex-hint"><summary>Hint</summary><div>Go from the cheapest check to the most expensive.</div></details>
 <details class="ex-answer"><summary>Show the answer</summary><div><p>(1) The extension is listed. (2) The <code>dataGraphModel</code> feature is on. (3) A queue family pairs the neural engine with “Generic QNN”. (4) The file’s header is valid. (5) The pipeline is created without <code>VK_PIPELINE_COMPILE_REQUIRED</code>. If any check fails, use a shader or OpenCL upscaler such as the bicubic kernel above. Decide once while loading, not in the middle of a frame.</p></div></details>
+</div>
+<div class="exercise" data-ex="vkgraph-4">
+<p class="ex-head"><span class="ex-kind">Calculate</span> <span class="ex-title">Quantize by hand</span></p>
+<p>A filter’s largest weight is 0.5. What’s the scale for 8 bits? Which integer stores the weight −0.1, and what weight do you get back?</p>
+<details class="ex-hint"><summary>Hint</summary><div>The largest weight becomes 127.</div></details>
+<details class="ex-answer"><summary>Show the answer</summary><div><p>Scale = 0.5 / 127 = <b>0.003937</b>. Then −0.1 / 0.003937 = −25.4, which rounds to <b>−25</b>. Going back: −25 × 0.003937 = <b>−0.0984</b>, so the error is 0.0016. It can never be more than half a step, 0.0020.</p></div></details>
 </div>
 </section>
 
@@ -412,5 +498,7 @@ adb pull /data/local/tmp/big.ppm
 <li><a href="https://docs.vulkan.org/refpages/latest/refpages/source/VkPipelineCacheHeaderVersionDataGraphQCOM.html" rel="noopener">The cache header</a> and <a href="https://docs.vulkan.org/refpages/latest/refpages/source/VkDataGraphPipelineCreateInfoARM.html" rel="noopener">pipeline creation rules</a></li>
 <li><a href="https://docs.vulkan.org/refpages/latest/refpages/source/VK_ARM_data_graph.html" rel="noopener"><code>VK_ARM_data_graph</code></a> and <a href="https://docs.vulkan.org/refpages/latest/refpages/source/VK_ARM_tensors.html" rel="noopener"><code>VK_ARM_tensors</code></a></li>
 <li><a href="https://github.com/SnapdragonGameStudios/adreno-gpu-vulkan-code-sample-framework/tree/main/samples/graph_pipelines" rel="noopener">Qualcomm’s graph_pipelines sample</a></li>
+<li>QAIRT SDK: <a href="https://docs.qualcomm.com/doc/80-63442-10/topic/general_tools.html" rel="noopener">tools reference</a> and <a href="https://docs.qualcomm.com/doc/80-63442-10/topic/general_tutorial5.html" rel="noopener">running a DLC file</a></li>
+<li><a href="https://docs.qualcomm.com/doc/80-78185-2/topic/mobile_best_practices.html" rel="noopener">Qualcomm’s game developer guide</a>: Adreno Neural Fusion and data graph pipelines</li>
 </ul>
 <p>Back to <a href="14-next.html">Module 14: where to go next</a>.</p>

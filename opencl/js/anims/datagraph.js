@@ -41,6 +41,8 @@
       style: 'fill:none;stroke:var(' + (colour || '--muted') + ');stroke-width:2' + (dash ? ';stroke-dasharray:5 4' : '') }, p);
   }
 
+  K.dg = { tint: tint, label: label, box: box, hot: hot, marker: marker, arrow: arrow };   /* shared with modelbuild.js */
+
   /* ---------- 1. why ---------- */
   K.registry.dgwhy = function (node) {
     var f = K.frame(node, 'Why it was added: the NPU as a separate world, then as a Vulkan queue');

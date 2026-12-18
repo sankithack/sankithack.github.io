@@ -6,12 +6,14 @@ import json, os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EX = os.path.join(ROOT, "examples")
-KEEP = (".c", ".h", ".cl", ".txt", ".md")
+KEEP = (".c", ".h", ".cl", ".py", ".txt", ".md")
 NAMES = ("Makefile",)
 
 files = {}
 for d, _, fs in os.walk(EX):
     for f in sorted(fs):
+        if f == "input_list.txt":   # written by make_model.py, holds local paths
+            continue
         if f.endswith(KEEP) or f in NAMES:
             full = os.path.join(d, f)
             rel = os.path.relpath(full, EX).replace(os.sep, "/")

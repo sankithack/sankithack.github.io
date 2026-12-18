@@ -1,0 +1,11 @@
+Middle row of the first filter:
+  float    -0.02032  0.19647  0.75201 -0.06097  0.00000
+  8 bits         -3       33      127      -10        0   x 0.005921
+  4 bits          0        2        7       -1        0   x 0.107431
+
+weights              900 take      quality
+32-bit float       3600 bytes     28.58 dB
+8-bit integer       900 bytes     28.58 dB
+4-bit integer       450 bytes     27.41 dB
+
+8 bits cost 0.00 dB, 4 bits cost 1.18 dB -> PASSED

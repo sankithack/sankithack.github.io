@@ -426,3 +426,31 @@ NOTES['11_upscale/upscale.cl'] = [
   ['__kernel void bicubic', '16 reads: four rows of four pixels.'],
   ['sum += wya[j] * row', 'Blend the four row results with the vertical weights.']
 ];
+
+NOTES['12_model/make_model.py'] = [
+  ['def cubic_weights', 'The same formula as the OpenCL kernel. A trained network would load weights found by training instead.'],
+  ['line[0, 0:4]', 'Going from 1 pixel to 2, the new pixel centres sit a quarter of a pixel left and right of the old one. That gives the fixed positions 0.75 and 0.25.'],
+  ['weights = np.zeros((12, 3, 5, 5)', '12 outputs, 3 input colours, 5 × 5 pixels: 900 numbers. Two thirds stay zero, because each colour only looks at itself.'],
+  ['np.outer', 'Multiplies the vertical weights by the horizontal ones to fill the 5 × 5 filter.'],
+  ['make_node("Pad"', 'Every node names its inputs and outputs. Those names are the arrows of the data graph.'],
+  ['make_node("DepthToSpace"', 'Often called <b>pixel shuffle</b>. It moves numbers and calculates nothing.'],
+  ['make_node("Clip"', 'Does the job of <code>_sat</code> in the OpenCL kernel. It also fixes the output range to 0..1, which makes 8-bit output exact: byte = value × 255.'],
+  ['[1, 3, H, W]', 'Fixed sizes. The NPU program is compiled for exactly this shape.'],
+  ['onnx.checker', 'Catches mistakes such as a missing tensor or shapes that don’t fit.'],
+  ['def write_calibration', 'Calibration frames should look like what the model will see for real. Frames that are all dark would give ranges that are too small for bright ones.'],
+  ['os.path.abspath', 'Qualcomm’s docs ask for absolute paths in this list, so create it on the machine that runs the quantizer.'],
+  ['frame[np.newaxis].tofile', 'Raw 32-bit floats with no header, in the layout that we ask the converter for: batch, height, width, channels.'],
+  ['session.run', 'Runs the ONNX file on the CPU. Do this before any conversion: if the model is wrong here, no later tool can fix it.']
+];
+
+NOTES['12_model/quantize.c'] = [
+  ['static float quantize', 'Returns the scale and fills <code>q</code> with integers. To get a weight back: <code>q × scale</code>.'],
+  ['int top =', 'The largest positive value for this many bits. Using the same limit for negatives keeps zero exact.'],
+  ['float scale = largest / top', 'One step of the integer grid. Fewer bits mean a larger step.'],
+  ['lrintf(weight[f][i] / scale)', 'Round to the nearest step. This is the only place where accuracy is lost.'],
+  ['const int32_t multiplier', 'The scale times 2<sup>20</sup>, as an integer. Multiplying by it and then shifting right by 20 is the same as multiplying by the scale.'],
+  ['int32_t sum = 0', 'A byte times a byte needs 16 bits, and 25 of them added together need a few more. So the total is 32-bit.'],
+  ['sum += q[f][i] * pixel', 'The operation NPUs are built around: multiply small integers and add. They do thousands of these at the same time.'],
+  ['sum * multiplier', 'Turns the total back into a pixel value from 0 to 255.'],
+  ['static double psnr', 'The same quality score as in <code>upscale.c</code>, so the numbers can be compared.']
+];
