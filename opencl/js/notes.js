@@ -396,8 +396,33 @@ NOTES['10_data_graph/dg_run.c'] = [
   ['VkExportMemoryAllocateInfo export_info', 'Marks the memory as shareable, using a handle type the NPU accepts.'],
   ['vkGetDataGraphPipelineSessionMemoryRequirementsARM(dev', 'How big each piece must be, and which memory types are allowed.'],
   ['VK_CHECK(vkBindDataGraphPipelineSessionMemoryARM', 'Attach the memory. Every piece must be bound before the first dispatch.'],
+  ['enum { NPU_IN, NPU_OUT, CPU_IN, CPU_OUT', 'Four tensors: an input and an output for the NPU, and a CPU-readable partner for each. It’s the same idea as a staging buffer, or <code>clEnqueueWriteBuffer</code> done by hand.'],
+  ['VK_TENSOR_TILING_OPTIMAL_ARM : VK_TENSOR_TILING_LINEAR_ARM', '<b>Optimal</b> lets the driver choose the layout, which is fast but private. <b>Linear</b> is a plain array that C code can fill.'],
+  ['VK_SHARING_MODE_CONCURRENT', 'Says that both queue families may use this tensor, so no ownership hand-over has to be recorded.'],
+  ['read_ppm(argv[3], mapped', 'A packed linear tensor is just rows of R, G, B bytes, so the file can be read straight into it.'],
   ['.pNext = &engine_info, .queueFamilyIndex = family', 'The command pool must name the engine too. The specification requires it for a family with a foreign Qualcomm engine.'],
-  ['vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_DATA_GRAPH_ARM', 'Data graphs have their own bind point, next to graphics and compute.'],
-  ['vkCmdDispatchDataGraphARM(cmd, session, NULL)', 'Runs the whole network. Compare <code>clEnqueueNDRangeKernel</code>: there are no sizes, because the model fixes them.'],
-  ['VK_CHECK(vkQueueWaitIdle(queue))', 'Fine for a demo. In a real frame, signal an external semaphore that the GPU waits on, so the CPU never stops.']
+  ['enum { UPLOAD, RUN, DOWNLOAD', 'Three command buffers, because the copies and the model run on different queues.'],
+  ['vkCmdBindPipeline(cmd[i], VK_PIPELINE_BIND_POINT_DATA_GRAPH_ARM', 'Data graphs have their own bind point, next to graphics and compute.'],
+  ['vkCmdDispatchDataGraphARM(cmd[i], session, NULL)', 'Runs the whole network. Compare <code>clEnqueueNDRangeKernel</code>: there are no sizes, because the model fixes them.'],
+  ['vkCmdCopyTensorARM(cmd[i], &copy)', 'Copies a whole tensor and converts between the two layouts. Both must have the same shape. It needs a graphics, compute or transfer queue.'],
+  ['VkMemoryBarrier to_host', 'A fence alone doesn’t make GPU writes visible to the CPU. This barrier does.'],
+  ['VkExportSemaphoreCreateInfo sem_export', 'External semaphores, of a type the NPU listed. Ordinary ones aren’t allowed with a foreign engine.'],
+  ['VkSubmitInfo upload', 'Stage 1 signals <code>input_ready</code> when the copy is done.'],
+  ['VkSubmitInfo run', 'Stage 2 waits for <code>input_ready</code> and signals <code>output_ready</code>.'],
+  ['VkSubmitInfo download', 'Stage 3 waits for <code>output_ready</code>.'],
+  ['vkQueueSubmit(gpu_queue, 1, &upload', 'All three submissions return straight away. The semaphores keep them in order on the device.'],
+  ['vkWaitForFences', 'The only place the CPU waits. A game would go on to the next frame instead.']
+];
+
+NOTES['11_upscale/upscale.cl'] = [
+  ['static float4 fetch', 'A helper that clamps coordinates to the image, so reads at the border repeat the edge pixel.'],
+  ['static float2 source_position', 'Every kernel starts here: from my output pixel, where should I look in the small image?'],
+  ['+ 0.5f) * (float2)(sw, sh) / size - 0.5f', 'Pixel <i>centres</i> sit at half positions. Leave out the two 0.5s and the picture shifts by a fraction of a pixel.'],
+  ['__kernel void nearest', '1 read per output pixel.'],
+  ['convert_uchar4_sat_rte(c)', 'Back to bytes: <code>_sat</code> clamps to 0..255 and <code>_rte</code> rounds to the nearest value.'],
+  ['__kernel void bilinear', '4 reads: blend left and right, then top and bottom.'],
+  ['float4 top', '<code>mix(a, b, t)</code> is the built-in for <code>a + (b - a) * t</code>.'],
+  ['static float4 cubic_weights', 'Weights of a smooth curve through four neighbours (the Catmull-Rom spline).'],
+  ['__kernel void bicubic', '16 reads: four rows of four pixels.'],
+  ['sum += wya[j] * row', 'Blend the four row results with the vertical weights.']
 ];

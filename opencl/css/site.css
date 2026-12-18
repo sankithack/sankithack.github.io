@@ -557,3 +557,8 @@ h2:hover .anchor, h3:hover .anchor, .anchor:focus-visible { opacity: 1; }
 
 /* a code name inside a page title: no box, or it would cover the line above */
 .content h1 code { background: none; border: 0; padding: 0; font-size: .82em; overflow-wrap: anywhere; }
+
+/* side-by-side result pictures */
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.shots img { display: block; width: 100%; height: auto; border-radius: 4px; }
+.shots span { display: block; margin-top: 4px; font: 600 .85rem var(--sans); text-align: center; }

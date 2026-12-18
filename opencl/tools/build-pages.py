@@ -155,7 +155,7 @@ manifest = {
 open(os.path.join(ROOT, "manifest.webmanifest"), "w", encoding="utf-8").write(json.dumps(manifest, indent=1) + "\n")
 KEEP = re.compile(r"\.(html|css|js|woff2|png|svg|webmanifest|md|c|h|cl|txt)$|(^|/)(Makefile|CMakeLists\.txt)$")
 files, digest = [], hashlib.sha256()
-for top in ["index.html", "cheatsheet.html", "glossary.html", "review.html", "manifest.webmanifest", "modules", "css", "js", "icons", "examples"]:
+for top in ["index.html", "cheatsheet.html", "glossary.html", "review.html", "manifest.webmanifest", "modules", "css", "js", "icons", "img", "examples"]:
     full = os.path.join(ROOT, top)
     paths = [full] if os.path.isfile(full) else [os.path.join(d, f) for d, _, fs in os.walk(full) for f in fs]
     for path in sorted(paths):

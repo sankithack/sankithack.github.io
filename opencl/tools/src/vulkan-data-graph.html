@@ -16,6 +16,7 @@ desc: Why Qualcomm added the Vulkan extension VK_QCOM_data_graph_model, what it 
 <li>What data graphs, tensors, NPUs and QNN are, with no AI background needed</li>
 <li>How a model gets from an ONNX file to the NPU, including the 28-byte header</li>
 <li>The full sequence of API calls in C, compared with the OpenCL calls you know</li>
+<li>How to write a fallback upscaler in OpenCL that runs anywhere</li>
 <li>Where it works today, what can go wrong, and when not to use it</li>
 </ul>
 </section>
@@ -165,14 +166,14 @@ desc: Why Qualcomm added the Vulkan extension VK_QCOM_data_graph_model, what it 
 
 <h3>Find the engine</h3>
 <p>One engine can support several operations, so the query returns <b>pairs</b>. This function wants a neural engine that accepts your models, under the operation name “Generic QNN”:</p>
-<div data-code data-file="10_data_graph/dg_run.c" data-lines="47-76" data-notes="10_data_graph/dg_run.c"></div>
+<div data-code data-file="10_data_graph/dg_run.c" data-lines="76-105" data-notes="10_data_graph/dg_run.c"></div>
 <div class="callout mistake">
 <p class="callout-title">A slip in the official example</p>
 <p>The proposal’s sample tests <code>strncmp(name, "Generic QNN", …)</code> without <code>== 0</code>. <code>strncmp</code> returns 0 for a match, so that condition accepts every name <i>except</i> the right one. Don’t copy that line as it stands.</p>
 </div>
 
 <h3>Import the model and create the pipeline</h3>
-<div data-code data-file="10_data_graph/dg_run.c" data-lines="165-205" data-notes="10_data_graph/dg_run.c"></div>
+<div data-code data-file="10_data_graph/dg_run.c" data-lines="222-262" data-notes="10_data_graph/dg_run.c"></div>
 <p>Vulkan functions take a structure with a <code>pNext</code> pointer, and you pass extra options as a linked list of further structures. Here the list says <b>which model</b> (the identifier) and <b>where to run it</b> (the engine).</p>
 <p>The rules for this route, from the specification:</p>
 <ul>
@@ -183,11 +184,19 @@ desc: Why Qualcomm added the Vulkan extension VK_QCOM_data_graph_model, what it 
 </ul>
 
 <h3>Give the session its memory</h3>
-<div data-code data-file="10_data_graph/dg_run.c" data-lines="207-242" data-notes="10_data_graph/dg_run.c"></div>
+<div data-code data-file="10_data_graph/dg_run.c" data-lines="264-299" data-notes="10_data_graph/dg_run.c"></div>
 
-<h3>Record and submit</h3>
-<div data-code data-file="10_data_graph/dg_run.c" data-lines="299-318" data-notes="10_data_graph/dg_run.c"></div>
-<p>If the queue family supports <b>only</b> data graphs, very few commands are allowed in this command buffer: binding a pipeline, binding descriptor sets or descriptor buffers, and the dispatch. No copies and no barriers.</p>
+<h3>Create the tensors and load a picture</h3>
+<p>The NPU’s tensors use a private, fast layout that C code can’t fill. So each one gets a plain partner that the CPU can write or read, and the GPU copies between the two.</p>
+<div data-code data-file="10_data_graph/dg_run.c" data-lines="301-352" data-notes="10_data_graph/dg_run.c"></div>
+
+<h3>Record three stages</h3>
+<p>The GPU copies the picture in, the NPU runs the model, and the GPU copies the result out:</p>
+<div data-code data-file="10_data_graph/dg_run.c" data-lines="373-406" data-notes="10_data_graph/dg_run.c"></div>
+<p>If the queue family supports <b>only</b> data graphs, very few commands are allowed in this command buffer: binding a pipeline, binding descriptor sets or descriptor buffers, and the dispatch. No copies and no barriers, which is why the two copies run on a GPU queue.</p>
+
+<h3>Submit them in order</h3>
+<div data-code data-file="10_data_graph/dg_run.c" data-lines="408-434" data-notes="10_data_graph/dg_run.c"></div>
 
 <details class="full"><summary>The complete program: <code>dg_run.c</code></summary><div class="inner">
 <div data-code data-file="10_data_graph/dg_run.c" data-class="tall" data-notes="10_data_graph/dg_run.c"></div>
@@ -195,7 +204,7 @@ desc: Why Qualcomm added the Vulkan extension VK_QCOM_data_graph_model, what it 
 </div></details>
 <div class="callout note">
 <p class="callout-title">How this code was tested</p>
-<p>No Snapdragon device with this extension was available while writing this page. <code>cache_header.c</code> and <code>dg_probe.c</code> were run for real, the probe on a machine <i>without</i> the extension. <code>dg_run.c</code> was compiled without warnings against the Vulkan 1.4.371 headers and run against a small fake driver that checks the rules listed here. It hasn’t run on a real NPU, so expect to adjust it for your model and device.</p>
+<p>No Snapdragon device with this extension was available while writing this page. <code>cache_header.c</code> and <code>dg_probe.c</code> were run for real, the probe on a machine <i>without</i> the extension. <code>dg_run.c</code> was compiled without warnings against the Vulkan 1.4.371 headers, for Linux and for Android. It was then run against a small fake driver that checks the rules listed here and stands in for the model with a plain 2× enlargement. The picture that came out matched the OpenCL <code>nearest</code> result byte for byte. It hasn’t run on a real NPU, so expect to adjust it for your model and device.</p>
 </div>
 
 <!--check--><div class="check" data-answer="0"><p class="check-q">Which objects must name the NPU engine when you create them?</p>
@@ -259,6 +268,39 @@ pipeline_info.pNext = &builtin;                /* instead of the identifier */
 </table></div>
 <p>The deepest difference is <b>what you control</b>. In OpenCL you write the kernel and choose the NDRange. Here you supply a finished graph, and the tools and driver decide everything inside it.</p>
 
+<h2 id="fallback">The fallback: upscale with OpenCL</h2>
+<p>Most devices don’t have this extension, so a real app needs another way to enlarge the frame. Here’s one you can run today, on any OpenCL 1.2 device. It’s a kernel with one work-item per <b>output</b> pixel, which looks back at the small image and blends what it finds:</p>
+<div class="table-wrap"><table>
+<tr><th>Method</th><th>Pixels read per output pixel</th><th>Looks</th><th>Quality here</th></tr>
+<tr><td>Nearest</td><td>1</td><td>Blocky</td><td>25.50 dB</td></tr>
+<tr><td>Bilinear</td><td>4</td><td>Smooth, a bit soft</td><td>26.90 dB</td></tr>
+<tr><td>Bicubic</td><td>16</td><td>Crisper edges</td><td>28.58 dB</td></tr>
+</table></div>
+<figure class="diagram">
+<div class="shots">
+<div><img src="../img/upscale-nearest.png" width="384" height="288" loading="lazy" alt="Nearest: the yellow wires and the red ball’s edge are jagged steps"><span>Nearest</span></div>
+<div><img src="../img/upscale-bilinear.png" width="384" height="288" loading="lazy" alt="Bilinear: the steps are gone but the wires look blurred"><span>Bilinear</span></div>
+<div><img src="../img/upscale-bicubic.png" width="384" height="288" loading="lazy" alt="Bicubic: the wires are narrower and clearer than with bilinear"><span>Bicubic</span></div>
+<div><img src="../img/upscale-original.png" width="384" height="288" loading="lazy" alt="The original full-size picture, with sharp wires and a clean ball edge"><span>Original</span></div>
+</div>
+<figcaption>The same small area from each result, magnified three times. These are real outputs of the program below.</figcaption>
+</figure>
+<p>The quality score is <b>PSNR</b>, in decibels: how close the result is to the true full-size picture. Higher is better. None of the three can restore detail that the small frame lost. A neural upscaler tries to fill it in from what it learned in training, and that’s the reason to want the NPU at all.</p>
+<div data-code data-file="11_upscale/upscale.cl" data-class="tall" data-notes="11_upscale/upscale.cl"></div>
+<pre data-code data-lang="text" data-title="terminal">
+cd examples && make
+cd 11_upscale && ./upscale
+</pre>
+<p>The output on an Arm CPU with PoCL. A GPU should be much faster:</p>
+<div data-code data-file="11_upscale/sample_output.txt" data-lang="text"></div>
+<details class="full"><summary>The host program: <code>upscale.c</code></summary><div class="inner">
+<div data-code data-file="11_upscale/upscale.c" data-class="tall"></div>
+</div></details>
+
+<!--check--><div class="check" data-answer="0"><p class="check-q">Why does the bicubic kernel need <code>_sat</code> when it converts back to bytes?</p>
+<ul><li>Some weights are negative, so a sum can fall below 0 or go above 255</li><li>Because floats can’t be converted to bytes without it</li><li>To make the kernel run faster</li></ul>
+<div class="why">Without clamping, a value such as 260 doesn’t fit in a byte, and you’d see wrong-coloured dots along bright edges.</div></div><!--/check-->
+
 <h2 id="support">Where it works, and trying it yourself</h2>
 <p>You need a recent Snapdragon device whose driver lists the extension. The public <a href="https://vulkan.gpuinfo.org/listdevicescoverage.php?extension=VK_QCOM_data_graph_model" rel="noopener">Vulkan hardware database</a> got its first report of it on 4 January 2026, so it’s still rare. <b>Ask the device; never assume.</b></p>
 <p>The probe program prints what a machine offers:</p>
@@ -277,7 +319,24 @@ llvmpipe (LLVM 20.1.2, 128 bits) (Vulkan 1.4.318)
   VK_QCOM_data_graph_model no
   -> no data graph queues here: use a compute shader or OpenCL instead
 </pre>
-<p>For real hardware, start from Qualcomm’s <a href="https://github.com/SnapdragonGameStudios/adreno-gpu-vulkan-code-sample-framework/tree/main/samples/graph_pipelines" rel="noopener">graph_pipelines sample</a>. You have to supply the compiled model yourself. If the cache is missing or invalid, the sample keeps rendering with upscaling switched off and shows a warning, which is a good pattern to copy.</p>
+<h3>On an Android phone</h3>
+<p>You need a phone with USB debugging on, the Android NDK (Google’s C compiler for Android), and <code>adb</code>. No app is needed: the program runs from the phone’s command line.</p>
+<pre data-code data-lang="text" data-title="terminal (on your PC)">
+make android NDK=/path/to/ndk VULKAN_INCLUDE=/path/to/Vulkan-Headers/include
+adb push 10_data_graph/android/dg_probe /data/local/tmp/
+adb shell chmod +x /data/local/tmp/dg_probe
+adb shell /data/local/tmp/dg_probe
+</pre>
+<p>If it lists an engine called <b>neural (NPU)</b> running <b>your model “Generic QNN”</b>, the phone can do it. Next, build a model with Qualcomm’s tools, push its two files along with <code>dg_run</code> and the <code>small.ppm</code> that <code>upscale</code> wrote, and run:</p>
+<pre data-code data-lang="text" data-title="terminal">
+adb push 10_data_graph/android/dg_run PipelineCache.bin PipelineIdentifier.bin 11_upscale/small.ppm /data/local/tmp/
+adb shell "cd /data/local/tmp && chmod +x dg_run && ./dg_run PipelineCache.bin PipelineIdentifier.bin small.ppm big.ppm"
+adb pull /data/local/tmp/big.ppm
+</pre>
+<p>Now compare <code>big.ppm</code> with <code>bicubic.ppm</code>. That tells you whether the network is worth it.</p>
+
+<h3>Qualcomm’s sample</h3>
+<p>For real hardware, also look at Qualcomm’s <a href="https://github.com/SnapdragonGameStudios/adreno-gpu-vulkan-code-sample-framework/tree/main/samples/graph_pipelines" rel="noopener">graph_pipelines sample</a>. You have to supply the compiled model yourself. If the cache is missing or invalid, the sample keeps rendering with upscaling switched off and shows a warning, which is a good pattern to copy.</p>
 
 <h3>What can go wrong</h3>
 <div class="table-wrap"><table>
@@ -322,7 +381,7 @@ llvmpipe (LLVM 20.1.2, 128 bits) (Vulkan 1.4.318)
 <p class="ex-head"><span class="ex-kind">Design</span> <span class="ex-title">Plan the fallback</span></p>
 <p>Your game must run on every Android phone. List the checks to make, in order, before you use the NPU upscaler, and say what happens when one fails.</p>
 <details class="ex-hint"><summary>Hint</summary><div>Go from the cheapest check to the most expensive.</div></details>
-<details class="ex-answer"><summary>Show the answer</summary><div><p>(1) The extension is listed. (2) The <code>dataGraphModel</code> feature is on. (3) A queue family pairs the neural engine with “Generic QNN”. (4) The file’s header is valid. (5) The pipeline is created without <code>VK_PIPELINE_COMPILE_REQUIRED</code>. If any check fails, use a shader upscaler. Decide once while loading, not in the middle of a frame.</p></div></details>
+<details class="ex-answer"><summary>Show the answer</summary><div><p>(1) The extension is listed. (2) The <code>dataGraphModel</code> feature is on. (3) A queue family pairs the neural engine with “Generic QNN”. (4) The file’s header is valid. (5) The pipeline is created without <code>VK_PIPELINE_COMPILE_REQUIRED</code>. If any check fails, use a shader or OpenCL upscaler such as the bicubic kernel above. Decide once while loading, not in the middle of a frame.</p></div></details>
 </div>
 </section>
 

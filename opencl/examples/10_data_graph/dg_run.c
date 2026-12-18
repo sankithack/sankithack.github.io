@@ -1,13 +1,16 @@
-/* dg_run.c - run one ML model on the NPU with VK_QCOM_data_graph_model.
+/* dg_run.c - enlarge one picture on the NPU with VK_QCOM_data_graph_model.
  *
- *   ./dg_run PipelineCache.bin PipelineIdentifier.bin
+ *   ./dg_run PipelineCache.bin PipelineIdentifier.bin small.ppm big.ppm
  *
- * Both files come from Qualcomm's offline tools. The tensor shapes, format and
- * binding numbers below belong to the model: change them to match yours.
+ * The first two files come from Qualcomm's offline tools. small.ppm is a
+ * 960 x 540 picture, for example the one that 11_upscale/upscale writes.
+ * The tensor shapes, format and binding numbers below belong to the model:
+ * change them to match yours.
  *
- * This shows the API sequence for one dispatch. It leaves the input tensor
- * unfilled; a real program copies a frame into it first (vkCmdCopyTensorARM on
- * a graphics or compute queue) and hands it over with an external semaphore.
+ * The work goes through two queues, joined by semaphores:
+ *   GPU: copy the picture into the NPU's input tensor
+ *   NPU: run the model
+ *   GPU: copy the NPU's output tensor back to where the CPU can read it
  */
 #include "dg_common.h"
 
@@ -17,6 +20,7 @@
 static const int64_t IN_DIMS[4]  = { 1,  540,  960, 3 };   /* batch, height, width, channels */
 static const int64_t OUT_DIMS[4] = { 1, 1080, 1920, 3 };
 #define TENSOR_FORMAT  VK_FORMAT_R8_UNORM
+#define TENSOR_BYTES(d) ((size_t)((d)[0] * (d)[1] * (d)[2] * (d)[3]))   /* one byte per value */
 
 static void *load_file(const char *path, size_t *size)
 {
@@ -32,14 +36,39 @@ static void *load_file(const char *path, size_t *size)
     return data;
 }
 
-static uint32_t memory_type(VkPhysicalDevice gpu, uint32_t allowed)
+/* A binary PPM stores rows of R, G, B bytes: exactly a {1, height, width, 3} tensor. */
+static void read_ppm(const char *path, unsigned char *rgb, const int64_t *dims)
+{
+    int w = 0, h = 0, max = 0;
+    FILE *f = fopen(path, "rb");
+    if (!f) { perror(path); exit(1); }
+    if (fscanf(f, "P6 %d %d %d", &w, &h, &max) != 3 || w != dims[2] || h != dims[1] || max != 255) {
+        fprintf(stderr, "%s must be a %d x %d binary PPM\n", path, (int)dims[2], (int)dims[1]);
+        exit(1);
+    }
+    if (fgetc(f) == EOF || fread(rgb, 1, TENSOR_BYTES(dims), f) != TENSOR_BYTES(dims)) { fprintf(stderr, "%s is too short\n", path); exit(1); }
+    fclose(f);
+}
+
+static void write_ppm(const char *path, const unsigned char *rgb, const int64_t *dims)
+{
+    FILE *f = fopen(path, "wb");
+    if (!f) { perror(path); exit(1); }
+    fprintf(f, "P6\n%d %d\n255\n", (int)dims[2], (int)dims[1]);
+    fwrite(rgb, 1, TENSOR_BYTES(dims), f);
+    fclose(f);
+}
+
+/* Find a memory type with the wanted properties. */
+static uint32_t memory_type(VkPhysicalDevice gpu, uint32_t allowed, VkMemoryPropertyFlags wanted)
 {
     VkPhysicalDeviceMemoryProperties mp;
     vkGetPhysicalDeviceMemoryProperties(gpu, &mp);
     for (uint32_t i = 0; i < mp.memoryTypeCount; i++)
-        if ((allowed >> i & 1) && (mp.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) return i;
-    for (uint32_t i = 0; i < mp.memoryTypeCount; i++)
-        if (allowed >> i & 1) return i;
+        if ((allowed >> i & 1) && (mp.memoryTypes[i].propertyFlags & wanted) == wanted) return i;
+    if (wanted == VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)   /* only a preference */
+      for (uint32_t i = 0; i < mp.memoryTypeCount; i++)
+          if (allowed >> i & 1) return i;
     fprintf(stderr, "no usable memory type\n");
     exit(1);
 }
@@ -75,23 +104,38 @@ static int find_npu(VkInstance instance, VkPhysicalDevice gpu, uint32_t *family,
     return 0;
 }
 
+/* Find a queue that can copy tensors: graphics, compute or transfer. */
+static int find_copy_queue(VkPhysicalDevice gpu, uint32_t npu_family, uint32_t *family)
+{
+    VkQueueFamilyProperties families[MAX_FAMILIES];
+    uint32_t n = MAX_FAMILIES;
+    vkGetPhysicalDeviceQueueFamilyProperties(gpu, &n, families);
+    for (uint32_t f = 0; f < n; f++)
+        if (f != npu_family && (families[f].queueFlags & (VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT | VK_QUEUE_TRANSFER_BIT))) {
+            *family = f;
+            return 1;
+        }
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
-    if (argc != 3) { fprintf(stderr, "usage: %s PipelineCache.bin PipelineIdentifier.bin\n", argv[0]); return 1; }
+    if (argc != 5) { fprintf(stderr, "usage: %s PipelineCache.bin PipelineIdentifier.bin small.ppm big.ppm\n", argv[0]); return 1; }
 
     /* ---- 1. find a device with an NPU that runs QNN models ---- */
     VkInstance instance = create_instance();
     VkPhysicalDevice gpus[8], gpu = VK_NULL_HANDLE;
-    uint32_t gpu_count = 8, family = 0;
+    uint32_t gpu_count = 8, family = 0, copy_family = 0;
     VkPhysicalDeviceDataGraphProcessingEngineARM engine = { 0 };
     VkResult er = vkEnumeratePhysicalDevices(instance, &gpu_count, gpus);
     if (er != VK_SUCCESS && er != VK_INCOMPLETE) gpu_count = 0;
     for (uint32_t i = 0; i < gpu_count && !gpu; i++)
-        if (has_extension(gpus[i], VK_QCOM_DATA_GRAPH_MODEL_EXTENSION_NAME) && find_npu(instance, gpus[i], &family, &engine))
+        if (has_extension(gpus[i], VK_QCOM_DATA_GRAPH_MODEL_EXTENSION_NAME) && find_npu(instance, gpus[i], &family, &engine) &&
+            find_copy_queue(gpus[i], family, &copy_family))
             gpu = gpus[i];
     if (!gpu) { printf("No device with a QNN-capable NPU queue. Use a fallback path.\n"); return 2; }
 
-    /* Which kinds of shared memory does the NPU accept? */
+    /* Which kinds of shared memory and semaphores does the NPU accept? */
     INSTANCE_FN(instance, vkGetPhysicalDeviceQueueFamilyDataGraphProcessingEnginePropertiesARM);
     VkPhysicalDeviceQueueFamilyDataGraphProcessingEngineInfoARM engine_query = {
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_QUEUE_FAMILY_DATA_GRAPH_PROCESSING_ENGINE_INFO_ARM,
@@ -100,7 +144,7 @@ int main(int argc, char **argv)
         .sType = VK_STRUCTURE_TYPE_QUEUE_FAMILY_DATA_GRAPH_PROCESSING_ENGINE_PROPERTIES_ARM };
     vkGetPhysicalDeviceQueueFamilyDataGraphProcessingEnginePropertiesARM(gpu, &engine_query, &engine_props);
 
-    const char *extensions[8];
+    const char *extensions[10];
     uint32_t extension_count = 0;
     VkExternalMemoryHandleTypeFlags handle = 0;
     if (engine_props.foreignMemoryHandleTypes & VK_EXTERNAL_MEMORY_HANDLE_TYPE_ANDROID_HARDWARE_BUFFER_BIT_ANDROID) {
@@ -114,6 +158,15 @@ int main(int argc, char **argv)
         fprintf(stderr, "add code for memory handle types 0x%x\n", (unsigned)engine_props.foreignMemoryHandleTypes);
         return 1;
     }
+
+    VkExternalSemaphoreHandleTypeFlags sem_handle =
+        engine_props.foreignSemaphoreHandleTypes & VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_OPAQUE_FD_BIT ? VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_OPAQUE_FD_BIT :
+        engine_props.foreignSemaphoreHandleTypes & VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT   ? VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT : 0;
+    if (!sem_handle) {
+        fprintf(stderr, "add code for semaphore handle types 0x%x\n", (unsigned)engine_props.foreignSemaphoreHandleTypes);
+        return 1;
+    }
+    extensions[extension_count++] = "VK_KHR_external_semaphore_fd";
 
     /* ---- 2. create the device with every feature the path needs ---- */
     extensions[extension_count++] = VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME;
@@ -138,15 +191,18 @@ int main(int argc, char **argv)
     f_graph = (VkPhysicalDeviceDataGraphFeaturesARM){ .sType = f_graph.sType, .pNext = &f_tensor, .dataGraph = VK_TRUE };
 
     float priority = 1.0f;
-    VkDeviceQueueCreateInfo queue_info = { .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
-        .queueFamilyIndex = family, .queueCount = 1, .pQueuePriorities = &priority };
+    VkDeviceQueueCreateInfo queue_info[2] = {
+        { .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, .queueFamilyIndex = family, .queueCount = 1, .pQueuePriorities = &priority },
+        { .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, .queueFamilyIndex = copy_family, .queueCount = 1, .pQueuePriorities = &priority },
+    };
     VkDeviceCreateInfo device_info = { .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .pNext = &f_model,
-        .queueCreateInfoCount = 1, .pQueueCreateInfos = &queue_info,
+        .queueCreateInfoCount = 2, .pQueueCreateInfos = queue_info,
         .enabledExtensionCount = extension_count, .ppEnabledExtensionNames = extensions };
     VkDevice dev;
     VK_CHECK(vkCreateDevice(gpu, &device_info, NULL, &dev));
-    VkQueue queue;
-    vkGetDeviceQueue(dev, family, 0, &queue);
+    VkQueue npu_queue, gpu_queue;
+    vkGetDeviceQueue(dev, family, 0, &npu_queue);
+    vkGetDeviceQueue(dev, copy_family, 0, &gpu_queue);
 
     DEVICE_FN(dev, vkCreateDataGraphPipelinesARM);
     DEVICE_FN(dev, vkCreateDataGraphPipelineSessionARM);
@@ -155,6 +211,7 @@ int main(int argc, char **argv)
     DEVICE_FN(dev, vkBindDataGraphPipelineSessionMemoryARM);
     DEVICE_FN(dev, vkDestroyDataGraphPipelineSessionARM);
     DEVICE_FN(dev, vkCmdDispatchDataGraphARM);
+    DEVICE_FN(dev, vkCmdCopyTensorARM);
     DEVICE_FN(dev, vkCreateTensorARM);
     DEVICE_FN(dev, vkDestroyTensorARM);
     DEVICE_FN(dev, vkGetTensorMemoryRequirementsARM);
@@ -230,7 +287,7 @@ int main(int argc, char **argv)
             vkGetDataGraphPipelineSessionMemoryRequirementsARM(dev, &req_info, &req);
             VkMemoryAllocateInfo alloc = { .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .pNext = &export_info,
                 .allocationSize = req.memoryRequirements.size,
-                .memoryTypeIndex = memory_type(gpu, req.memoryRequirements.memoryTypeBits) };
+                .memoryTypeIndex = memory_type(gpu, req.memoryRequirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) };
             VkDeviceMemory mem;
             VK_CHECK(vkAllocateMemory(dev, &alloc, NULL, &mem));
             VkBindDataGraphPipelineSessionMemoryInfoARM bind = {
@@ -241,21 +298,27 @@ int main(int argc, char **argv)
         }
     }
 
-    /* ---- 7. input and output tensors, in memory the NPU can share ---- */
-    VkTensorARM tensor[2];
-    VkTensorViewARM view[2];
-    VkDeviceMemory tensor_memory[2];
-    for (int t = 0; t < 2; t++) {
+    /* ---- 7. tensors: two the NPU uses, and two the CPU can read and write ---- */
+    enum { NPU_IN, NPU_OUT, CPU_IN, CPU_OUT, TENSORS };
+    const uint32_t both_families[2] = { family, copy_family };
+    VkTensorARM tensor[TENSORS];
+    VkDeviceMemory tensor_memory[TENSORS];
+    for (int t = 0; t < TENSORS; t++) {
+        int on_npu = t == NPU_IN || t == NPU_OUT, input = t == NPU_IN || t == CPU_IN;
         VkTensorDescriptionARM desc = { .sType = VK_STRUCTURE_TYPE_TENSOR_DESCRIPTION_ARM,
-            .tiling = VK_TENSOR_TILING_OPTIMAL_ARM, .format = TENSOR_FORMAT,
-            .dimensionCount = 4, .pDimensions = t == 0 ? IN_DIMS : OUT_DIMS,
-            .usage = VK_TENSOR_USAGE_DATA_GRAPH_BIT_ARM |
-                     (t == 0 ? VK_TENSOR_USAGE_TRANSFER_DST_BIT_ARM : VK_TENSOR_USAGE_TRANSFER_SRC_BIT_ARM) };
+            .tiling = on_npu ? VK_TENSOR_TILING_OPTIMAL_ARM : VK_TENSOR_TILING_LINEAR_ARM,
+            .format = TENSOR_FORMAT, .dimensionCount = 4, .pDimensions = input ? IN_DIMS : OUT_DIMS,
+            .usage = on_npu ? VK_TENSOR_USAGE_DATA_GRAPH_BIT_ARM : 0 };
+        /* The copies go CPU_IN -> NPU_IN and NPU_OUT -> CPU_OUT. */
+        desc.usage |= t == CPU_IN || t == NPU_OUT ? VK_TENSOR_USAGE_TRANSFER_SRC_BIT_ARM : VK_TENSOR_USAGE_TRANSFER_DST_BIT_ARM;
         VkExternalMemoryTensorCreateInfoARM external = {
             .sType = VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_TENSOR_CREATE_INFO_ARM, .handleTypes = handle };
-        VkTensorCreateInfoARM tensor_info = { .sType = VK_STRUCTURE_TYPE_TENSOR_CREATE_INFO_ARM, .pNext = &external,
-            .pDescription = &desc, .sharingMode = VK_SHARING_MODE_EXCLUSIVE,
-            .queueFamilyIndexCount = 1, .pQueueFamilyIndices = &family };
+        VkTensorCreateInfoARM tensor_info = { .sType = VK_STRUCTURE_TYPE_TENSOR_CREATE_INFO_ARM,
+            .pNext = on_npu ? &external : NULL, .pDescription = &desc,
+            /* Both queues touch the NPU tensors. Concurrent sharing avoids
+             * ownership transfers, which need barriers the NPU queue can't record. */
+            .sharingMode = on_npu ? VK_SHARING_MODE_CONCURRENT : VK_SHARING_MODE_EXCLUSIVE,
+            .queueFamilyIndexCount = on_npu ? 2 : 0, .pQueueFamilyIndices = on_npu ? both_families : NULL };
         VK_CHECK(vkCreateTensorARM(dev, &tensor_info, NULL, &tensor[t]));
 
         VkTensorMemoryRequirementsInfoARM req_info = { .sType = VK_STRUCTURE_TYPE_TENSOR_MEMORY_REQUIREMENTS_INFO_ARM, .tensor = tensor[t] };
@@ -265,17 +328,28 @@ int main(int argc, char **argv)
             .sType = VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO_TENSOR_ARM, .tensor = tensor[t] };
         VkExportMemoryAllocateInfo shared = { .sType = VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO,
             .pNext = &dedicated, .handleTypes = handle };
-        VkMemoryAllocateInfo alloc = { .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .pNext = &shared,
+        VkMemoryAllocateInfo alloc = { .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .pNext = on_npu ? &shared : NULL,
             .allocationSize = req.memoryRequirements.size,
-            .memoryTypeIndex = memory_type(gpu, req.memoryRequirements.memoryTypeBits) };
+            .memoryTypeIndex = memory_type(gpu, req.memoryRequirements.memoryTypeBits, on_npu ? VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT
+                                           : VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) };
         VK_CHECK(vkAllocateMemory(dev, &alloc, NULL, &tensor_memory[t]));
         VkBindTensorMemoryInfoARM bind = { .sType = VK_STRUCTURE_TYPE_BIND_TENSOR_MEMORY_INFO_ARM,
             .tensor = tensor[t], .memory = tensor_memory[t] };
         VK_CHECK(vkBindTensorMemoryARM(dev, 1, &bind));
+    }
+    VkTensorViewARM view[2];   /* only the tensors the model reads or writes need views */
+    for (int t = NPU_IN; t <= NPU_OUT; t++) {
         VkTensorViewCreateInfoARM view_info = { .sType = VK_STRUCTURE_TYPE_TENSOR_VIEW_CREATE_INFO_ARM,
             .tensor = tensor[t], .format = TENSOR_FORMAT };
         VK_CHECK(vkCreateTensorViewARM(dev, &view_info, NULL, &view[t]));
     }
+
+    /* Put the picture in the CPU's input tensor. Linear tensors without
+     * explicit strides are packed, so the bytes go in as they are. */
+    void *mapped;
+    VK_CHECK(vkMapMemory(dev, tensor_memory[CPU_IN], 0, VK_WHOLE_SIZE, 0, &mapped));
+    read_ppm(argv[3], mapped, IN_DIMS);
+    vkUnmapMemory(dev, tensor_memory[CPU_IN]);
 
     /* ---- 8. descriptor set: the pool must name the engine too ---- */
     VkDescriptorPoolSize pool_size = { .type = VK_DESCRIPTOR_TYPE_TENSOR_ARM, .descriptorCount = 2 };
@@ -291,37 +365,84 @@ int main(int argc, char **argv)
         VkWriteDescriptorSetTensorARM tensor_write = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_TENSOR_ARM,
             .tensorViewCount = 1, .pTensorViews = &view[t] };
         VkWriteDescriptorSet write = { .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .pNext = &tensor_write,
-            .dstSet = set, .dstBinding = t == 0 ? INPUT_BINDING : OUTPUT_BINDING,
+            .dstSet = set, .dstBinding = t == NPU_IN ? INPUT_BINDING : OUTPUT_BINDING,
             .descriptorCount = 1, .descriptorType = VK_DESCRIPTOR_TYPE_TENSOR_ARM };
         vkUpdateDescriptorSets(dev, 1, &write, 0, NULL);
     }
 
-    /* ---- 9. record and submit: the command pool names the engine as well ---- */
-    VkCommandPoolCreateInfo cpool_info = { .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
-        .pNext = &engine_info, .queueFamilyIndex = family };
-    VkCommandPool cpool;
-    VK_CHECK(vkCreateCommandPool(dev, &cpool_info, NULL, &cpool));
-    VkCommandBufferAllocateInfo cmd_alloc = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
-        .commandPool = cpool, .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY, .commandBufferCount = 1 };
-    VkCommandBuffer cmd;
-    VK_CHECK(vkAllocateCommandBuffers(dev, &cmd_alloc, &cmd));
+    /* ---- 9. record: one command buffer per stage ---- */
+    VkCommandPoolCreateInfo npu_pool_info = { .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
+        .pNext = &engine_info, .queueFamilyIndex = family };   /* the NPU's pool names the engine as well */
+    VkCommandPoolCreateInfo gpu_pool_info = { .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, .queueFamilyIndex = copy_family };
+    VkCommandPool npu_pool, gpu_pool;
+    VK_CHECK(vkCreateCommandPool(dev, &npu_pool_info, NULL, &npu_pool));
+    VK_CHECK(vkCreateCommandPool(dev, &gpu_pool_info, NULL, &gpu_pool));
+
+    enum { UPLOAD, RUN, DOWNLOAD, STAGES };
+    VkCommandBuffer cmd[STAGES];
     VkCommandBufferBeginInfo begin = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
-    VK_CHECK(vkBeginCommandBuffer(cmd, &begin));
-    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_DATA_GRAPH_ARM, pipeline);
-    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_DATA_GRAPH_ARM, layout, 0, 1, &set, 0, NULL);
-    vkCmdDispatchDataGraphARM(cmd, session, NULL);
-    VK_CHECK(vkEndCommandBuffer(cmd));
+    VkTensorCopyARM whole = { .sType = VK_STRUCTURE_TYPE_TENSOR_COPY_ARM };   /* no offsets: copy everything */
+    for (int i = 0; i < STAGES; i++) {
+        VkCommandBufferAllocateInfo cmd_alloc = { .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
+            .commandPool = i == RUN ? npu_pool : gpu_pool, .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY, .commandBufferCount = 1 };
+        VK_CHECK(vkAllocateCommandBuffers(dev, &cmd_alloc, &cmd[i]));
+        VK_CHECK(vkBeginCommandBuffer(cmd[i], &begin));
+        if (i == RUN) {
+            vkCmdBindPipeline(cmd[i], VK_PIPELINE_BIND_POINT_DATA_GRAPH_ARM, pipeline);
+            vkCmdBindDescriptorSets(cmd[i], VK_PIPELINE_BIND_POINT_DATA_GRAPH_ARM, layout, 0, 1, &set, 0, NULL);
+            vkCmdDispatchDataGraphARM(cmd[i], session, NULL);
+        } else {
+            VkCopyTensorInfoARM copy = { .sType = VK_STRUCTURE_TYPE_COPY_TENSOR_INFO_ARM,
+                .srcTensor = tensor[i == UPLOAD ? CPU_IN : NPU_OUT], .dstTensor = tensor[i == UPLOAD ? NPU_IN : CPU_OUT],
+                .regionCount = 1, .pRegions = &whole };
+            vkCmdCopyTensorARM(cmd[i], &copy);
+        }
+        if (i == DOWNLOAD) {   /* make the result visible to the CPU */
+            VkMemoryBarrier to_host = { .sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER,
+                .srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT, .dstAccessMask = VK_ACCESS_HOST_READ_BIT };
+            vkCmdPipelineBarrier(cmd[i], VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &to_host, 0, NULL, 0, NULL);
+        }
+        VK_CHECK(vkEndCommandBuffer(cmd[i]));
+    }
 
-    VkSubmitInfo submit = { .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &cmd };
-    VK_CHECK(vkQueueSubmit(queue, 1, &submit, VK_NULL_HANDLE));
-    VK_CHECK(vkQueueWaitIdle(queue));
-    printf("The model ran once on the NPU.\n");
+    /* ---- 10. submit: semaphores put the three stages in order ---- */
+    VkExportSemaphoreCreateInfo sem_export = { .sType = VK_STRUCTURE_TYPE_EXPORT_SEMAPHORE_CREATE_INFO, .handleTypes = sem_handle };
+    VkSemaphoreCreateInfo sem_info = { .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, .pNext = &sem_export };
+    VkSemaphore input_ready, output_ready;
+    VK_CHECK(vkCreateSemaphore(dev, &sem_info, NULL, &input_ready));
+    VK_CHECK(vkCreateSemaphore(dev, &sem_info, NULL, &output_ready));
+    VkFenceCreateInfo fence_info = { .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
+    VkFence finished;
+    VK_CHECK(vkCreateFence(dev, &fence_info, NULL, &finished));
 
-    /* ---- 10. clean up ---- */
-    vkDestroyCommandPool(dev, cpool, NULL);
+    VkPipelineStageFlags wait_stage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+    VkSubmitInfo upload = { .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &cmd[UPLOAD],
+        .signalSemaphoreCount = 1, .pSignalSemaphores = &input_ready };
+    VkSubmitInfo run = { .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &cmd[RUN],
+        .waitSemaphoreCount = 1, .pWaitSemaphores = &input_ready, .pWaitDstStageMask = &wait_stage,
+        .signalSemaphoreCount = 1, .pSignalSemaphores = &output_ready };
+    VkSubmitInfo download = { .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &cmd[DOWNLOAD],
+        .waitSemaphoreCount = 1, .pWaitSemaphores = &output_ready, .pWaitDstStageMask = &wait_stage };
+    VK_CHECK(vkQueueSubmit(gpu_queue, 1, &upload, VK_NULL_HANDLE));
+    VK_CHECK(vkQueueSubmit(npu_queue, 1, &run, VK_NULL_HANDLE));
+    VK_CHECK(vkQueueSubmit(gpu_queue, 1, &download, finished));
+    VK_CHECK(vkWaitForFences(dev, 1, &finished, VK_TRUE, UINT64_MAX));   /* the CPU waits once, at the very end */
+
+    VK_CHECK(vkMapMemory(dev, tensor_memory[CPU_OUT], 0, VK_WHOLE_SIZE, 0, &mapped));
+    write_ppm(argv[4], mapped, OUT_DIMS);
+    vkUnmapMemory(dev, tensor_memory[CPU_OUT]);
+    printf("The model ran on the NPU. Wrote %s\n", argv[4]);
+
+    /* ---- 11. clean up ---- */
+    VK_CHECK(vkDeviceWaitIdle(dev));
+    vkDestroyFence(dev, finished, NULL);
+    vkDestroySemaphore(dev, input_ready, NULL);
+    vkDestroySemaphore(dev, output_ready, NULL);
+    vkDestroyCommandPool(dev, npu_pool, NULL);
+    vkDestroyCommandPool(dev, gpu_pool, NULL);
     vkDestroyDescriptorPool(dev, dpool, NULL);
-    for (int t = 0; t < 2; t++) {
-        vkDestroyTensorViewARM(dev, view[t], NULL);
+    for (int t = NPU_IN; t <= NPU_OUT; t++) vkDestroyTensorViewARM(dev, view[t], NULL);
+    for (int t = 0; t < TENSORS; t++) {
         vkDestroyTensorARM(dev, tensor[t], NULL);
         vkFreeMemory(dev, tensor_memory[t], NULL);
     }

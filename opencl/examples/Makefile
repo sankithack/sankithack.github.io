@@ -5,6 +5,9 @@
 #   make datagraph  build the Vulkan data graph programs (10_data_graph); needs
 #                   Vulkan headers 1.4.332 or newer:
 #                   make datagraph VULKAN_INCLUDE=/path/to/Vulkan-Headers/include
+#   make android    cross-compile dg_probe and dg_run for an Android phone:
+#                   make android NDK=/path/to/ndk VULKAN_INCLUDE=/path/to/include
+#                   (on macOS add NDK_HOST=darwin-x86_64)
 #   make clean      remove the programs and generated images
 #
 # Windows: use CMakeLists.txt (cmake -B build && cmake --build build) or the
@@ -31,7 +34,8 @@ PROGRAMS = 00_devices/devices \
            06_events/events \
            07_errors/errors \
            08_perf/perf \
-           09_modern/modern
+           09_modern/modern \
+           11_upscale/upscale
 
 all: $(PROGRAMS)
 
@@ -58,7 +62,17 @@ datagraph: $(DATAGRAPH)
 10_data_graph/dg_%: 10_data_graph/dg_%.c 10_data_graph/dg_common.h
 	$(CC) -std=c99 -O2 -Wall -Wextra $(if $(VULKAN_INCLUDE),-I$(VULKAN_INCLUDE)) $< -o $@ -lvulkan
 
-clean:
-	rm -f $(PROGRAMS) $(DATAGRAPH) 05_image/*.ppm 05_image/*.pgm
+NDK_HOST ?= linux-x86_64
+ANDROID_CC = $(NDK)/toolchains/llvm/prebuilt/$(NDK_HOST)/bin/aarch64-linux-android30-clang
 
-.PHONY: all run datagraph clean
+android:
+	@test -n "$(NDK)" -a -n "$(VULKAN_INCLUDE)" || { echo "Set NDK= and VULKAN_INCLUDE=, see the top of this Makefile"; exit 1; }
+	mkdir -p 10_data_graph/android
+	$(ANDROID_CC) -std=c99 -O2 -Wall -I$(VULKAN_INCLUDE) 10_data_graph/dg_probe.c -o 10_data_graph/android/dg_probe -lvulkan
+	$(ANDROID_CC) -std=c99 -O2 -Wall -I$(VULKAN_INCLUDE) 10_data_graph/dg_run.c -o 10_data_graph/android/dg_run -lvulkan
+
+clean:
+	rm -f $(PROGRAMS) $(DATAGRAPH) 05_image/*.ppm 05_image/*.pgm 11_upscale/*.ppm
+	rm -rf 10_data_graph/android
+
+.PHONY: all run datagraph android clean

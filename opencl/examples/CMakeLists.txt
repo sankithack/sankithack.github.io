@@ -23,7 +23,8 @@ set(EXAMPLES
     events:06_events
     errors:07_errors
     perf:08_perf
-    modern:09_modern)
+    modern:09_modern
+    upscale:11_upscale)
 
 foreach(entry ${EXAMPLES})
     string(REPLACE ":" ";" parts ${entry})

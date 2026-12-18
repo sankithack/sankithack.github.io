@@ -16,6 +16,7 @@ the real output from a run on PoCL (a CPU OpenCL implementation).
 | `07_errors`     | Six common mistakes made on purpose, and the error each produces | 11 |
 | `08_perf`       | Coalesced vs strided access, branch divergence, work-group sizes | 12 |
 | `09_modern`     | OpenCL 3.0/3.1: query versions and features, pick `-cl-std`, sub-groups, shuffles, int8 `dot()`, with 1.2 fallbacks | 13 |
+| `11_upscale`    | Enlarge a frame with nearest, bilinear and bicubic, and measure the quality | Deep dive |
 
 `common/clu.h` is a small helper header (error names, `CHECK()`, device
 selection, build-log printing). `01_vector_add` does not use it, so you
@@ -123,9 +124,19 @@ make datagraph VULKAN_INCLUDE=/path/to/Vulkan-Headers/include
 
 * `cache_header` checks the 28-byte header of a compiled model. Runs anywhere.
 * `dg_probe` lists the data graph engines of every Vulkan device.
-* `dg_run` runs one model on the NPU. It needs a Snapdragon device with the
+* `dg_run` enlarges a picture (`small.ppm` from `11_upscale`) on the NPU, with
+  the GPU copying it in and out. It needs a Snapdragon device with the
   extension and a model built with Qualcomm's tools. It was compiled and
   checked against a fake driver, not run on real hardware.
+
+To try them on an Android phone (API level 30 or newer):
+
+```sh
+make android NDK=/path/to/ndk VULKAN_INCLUDE=/path/to/Vulkan-Headers/include
+adb push 10_data_graph/android/dg_probe /data/local/tmp/
+adb shell chmod +x /data/local/tmp/dg_probe
+adb shell /data/local/tmp/dg_probe
+```
 
 `dg_probe` and `dg_run` need Vulkan headers 1.4.332 or newer
 (https://github.com/KhronosGroup/Vulkan-Headers) and a Vulkan loader.
