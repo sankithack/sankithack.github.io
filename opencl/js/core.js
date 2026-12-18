@@ -1038,6 +1038,7 @@
         '<tr><td><kbd>/</kbd> or <kbd>Ctrl</kbd> <kbd>K</kbd></td><td>Search the course</td></tr>' +
         '<tr><td><kbd>[</kbd> and <kbd>]</kbd></td><td>Previous and next module</td></tr>' +
         '<tr><td><kbd>←</kbd> <kbd>→</kbd> <kbd>Space</kbd> <kbd>Home</kbd></td><td>Step, play and reset an animation, after clicking inside it</td></tr>' +
+        '<tr><td><kbd>F</kbd> and <kbd>Esc</kbd></td><td>Open and leave full screen, after clicking inside an animation</td></tr>' +
         '<tr><td><kbd>Tab</kbd> then <kbd>Enter</kbd></td><td>Explain a code line marked with ●</td></tr>' +
         '<tr><td><kbd>?</kbd></td><td>Show this list</td></tr></table>' +
         '<p><button class="btn" type="button" data-close>Close</button></p></div>';

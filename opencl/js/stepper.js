@@ -77,13 +77,93 @@
       var t = e.target;
       if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
       if (t && t.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
-      if (e.key === 'ArrowRight') { e.preventDefault(); self.pause(); self.go(self.i + 1); }
+      if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); self.toggleFull(); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); self.pause(); self.go(self.i + 1); }
       else if (e.key === 'ArrowLeft') { e.preventDefault(); self.pause(); self.go(self.i - 1); }
       else if (e.key === ' ') { e.preventDefault(); self.timer ? self.pause() : self.play(); }
       else if (e.key === 'Home') { e.preventDefault(); self.reset(); }
     });
     this._buildDots();
+    var full = document.createElement('button');
+    full.type = 'button';
+    full.className = 'btn small anim-full-btn';
+    full.title = 'Full screen (F)';
+    full.textContent = 'Full screen';
+    full.addEventListener('click', function () { self.toggleFull(); });
+    (this.c.querySelector('.anim-head') || bar).appendChild(full);
+    this.fullBtn = full;
   };
+
+  /* ---- full screen ----
+   * The animation is laid over the page with CSS, and the browser is asked for
+   * real full screen as well. Where it refuses (iPhone), the overlay still
+   * fills the window. Only one animation can be open at a time. */
+  var open = null;
+  function nativeFull() { return document.fullscreenElement || document.webkitFullscreenElement; }
+
+  Stepper.prototype.toggleFull = function () { open === this ? this.exitFull() : this.enterFull(); };
+
+  Stepper.prototype.enterFull = function () {
+    if (open) open.exitFull();
+    var r = this.c.getBoundingClientRect(), root = document.documentElement;
+    open = this;
+    this.top = r.top;                        /* where it was, to scroll back to */
+    this.hole = document.createElement('div');   /* keeps the page from jumping */
+    this.hole.className = 'anim-hole';
+    this.hole.style.height = r.height + 'px';
+    this.c.parentNode.insertBefore(this.hole, this.c);
+    this.c.classList.add('full');
+    root.classList.add('anim-open');
+    this.fullBtn.textContent = 'Exit full screen';
+    this.fullBtn.title = 'Exit full screen (Esc)';
+    this.fullBtn.focus({ preventScroll: true });
+    var ask = root.requestFullscreen || root.webkitRequestFullscreen;
+    if (!ask) return;
+    try {
+      var p = ask.call(root);
+      if (p && p.then) p.then(function () { if (!open) leaveNative(); }, function () {});
+    } catch (e) { /* the overlay is enough */ }
+  };
+
+  function leaveNative() {
+    var leave = document.exitFullscreen || document.webkitExitFullscreen;
+    if (!leave || !nativeFull()) return;
+    try { var p = leave.call(document); if (p && p.catch) p.catch(function () {}); } catch (e) { /* already closed */ }
+  }
+
+  Stepper.prototype.exitFull = function () {
+    if (open !== this) return;
+    var self = this, native = nativeFull();
+    open = null;
+    this.c.classList.remove('full');
+    document.documentElement.classList.remove('anim-open');
+    if (this.hole) { this.hole.parentNode.removeChild(this.hole); this.hole = null; }
+    this.fullBtn.textContent = 'Full screen';
+    this.fullBtn.title = 'Full screen (F)';
+    this.fullBtn.focus({ preventScroll: true });
+    function back() { window.scrollBy({ top: self.c.getBoundingClientRect().top - self.top, behavior: 'instant' }); }
+    back();
+    if (native) {
+      var done = function () { document.removeEventListener('fullscreenchange', done); requestAnimationFrame(back); };
+      document.addEventListener('fullscreenchange', done);
+      leaveNative();
+    }
+  };
+
+  function nativeChanged() {                 /* Esc or the phone's Back button */
+    if (open && !nativeFull()) { var s = open; s.exitFull(); requestAnimationFrame(function () { window.scrollBy({ top: s.c.getBoundingClientRect().top - s.top, behavior: 'instant' }); }); }
+  }
+  document.addEventListener('fullscreenchange', nativeChanged);
+  document.addEventListener('webkitfullscreenchange', nativeChanged);
+  document.addEventListener('keydown', function (e) {
+    if (!open || e.defaultPrevented || document.querySelector('.search-modal:not([hidden])')) return;
+    if (e.key === 'Escape') { open.exitFull(); return; }
+    if (e.key !== 'Tab') return;             /* keep Tab inside the animation */
+    var f = Array.prototype.filter.call(open.c.querySelectorAll('button, input, select, a[href], [tabindex="0"]'), function (x) { return !x.disabled && x.getClientRects().length; });
+    var first = f[0], last = f[f.length - 1], inside = open.c.contains(document.activeElement);
+    if (e.shiftKey && (!inside || document.activeElement === first || document.activeElement === open.c)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (!inside || document.activeElement === last)) { e.preventDefault(); first.focus(); }
+  });
 
   Stepper.prototype._buildDots = function () {
     var self = this;
