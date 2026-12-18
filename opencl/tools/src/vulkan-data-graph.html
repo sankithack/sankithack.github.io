@@ -397,19 +397,29 @@ llvmpipe (LLVM 20.1.2, 128 bits) (Vulkan 1.4.318)
   -> no data graph queues here: use a compute shader or OpenCL instead
 </pre>
 <h3>On an Android phone</h3>
-<p>You need a phone with USB debugging on, the Android NDK (Google’s C compiler for Android), and <code>adb</code>. No app is needed: the program runs from the phone’s command line.</p>
+<p>You need a phone with Android 11 or newer and USB debugging on, and <code>adb</code> on your PC. No app is needed: the program runs from the phone’s command line.</p>
 <div data-anim="dgphone"></div>
-<p>The commands in full. First build, and ask the phone what it has:</p>
+<h4>Use the ready-made programs</h4>
+<p><a href="../examples/10_data_graph/dg-android.zip" download>Download dg-android.zip</a>. It holds <code>dg_probe</code>, <code>dg_run</code> and the test picture, for 64-bit Arm phones. Unpack it, and ask the phone what it has:</p>
 <pre data-code data-lang="text" data-title="terminal (on your PC)">
-make android NDK=/path/to/ndk VULKAN_INCLUDE=/path/to/Vulkan-Headers/include
-adb push 10_data_graph/android/dg_probe /data/local/tmp/
-adb shell chmod +x /data/local/tmp/dg_probe
+cd dg-android
+adb push dg_probe dg_run small.ppm /data/local/tmp/
+adb shell chmod 755 /data/local/tmp/dg_probe /data/local/tmp/dg_run
 adb shell /data/local/tmp/dg_probe
 </pre>
-<p>If it lists an engine called <b>neural (NPU)</b> running <b>your model “Generic QNN”</b>, the phone can do it. Next, <a href="#build">build a model</a>, push its two files along with <code>dg_run</code> and the <code>small.ppm</code> that <code>upscale</code> wrote, and run:</p>
+<p>SHA-256 of the zip: <code style="overflow-wrap:anywhere">26362c341317c1d582622a0796d67c2f877ba4c2578a1c4776eea16e0098191f</code>. Both programs were started under Android’s own loader, but haven’t run on a Snapdragon device yet.</p>
+<h4>Or build them yourself</h4>
+<p>This needs the Android NDK (Google’s C compiler for Android) and recent Vulkan headers:</p>
+<pre data-code data-lang="text" data-title="terminal (on your PC)">
+make android NDK=/path/to/ndk VULKAN_INCLUDE=/path/to/Vulkan-Headers/include
+adb push 10_data_graph/android/dg_probe 10_data_graph/android/dg_run 11_upscale/small.ppm /data/local/tmp/
+adb shell chmod 755 /data/local/tmp/dg_probe /data/local/tmp/dg_run
+adb shell /data/local/tmp/dg_probe
+</pre>
+<p>If it lists an engine called <b>neural (NPU)</b> running <b>your model “Generic QNN”</b>, the phone can do it. Next, <a href="#build">build a model</a>, push its two files next to <code>dg_run</code> and <code>small.ppm</code>, and run:</p>
 <pre data-code data-lang="text" data-title="terminal">
-adb push 10_data_graph/android/dg_run PipelineCache.bin PipelineIdentifier.bin 11_upscale/small.ppm /data/local/tmp/
-adb shell "cd /data/local/tmp && chmod +x dg_run && ./dg_run PipelineCache.bin PipelineIdentifier.bin small.ppm big.ppm"
+adb push PipelineCache.bin PipelineIdentifier.bin /data/local/tmp/
+adb shell "cd /data/local/tmp && ./dg_run PipelineCache.bin PipelineIdentifier.bin small.ppm big.ppm"
 adb pull /data/local/tmp/big.ppm
 </pre>
 <p>Now compare <code>big.ppm</code> with <code>bicubic.ppm</code>. With the example model they should look the same. With a trained one, this tells you whether the network is worth it.</p>

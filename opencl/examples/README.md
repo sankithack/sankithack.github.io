@@ -130,7 +130,8 @@ make datagraph VULKAN_INCLUDE=/path/to/Vulkan-Headers/include
   extension and a model built with Qualcomm's tools. It was compiled and
   checked against a fake driver, not run on real hardware.
 
-To try them on an Android phone (API level 30 or newer):
+Ready-made 64-bit Arm programs for Android 11 or newer are in
+`10_data_graph/dg-android.zip`. To build them yourself (API level 30 or newer):
 
 ```sh
 make android NDK=/path/to/ndk VULKAN_INCLUDE=/path/to/Vulkan-Headers/include
